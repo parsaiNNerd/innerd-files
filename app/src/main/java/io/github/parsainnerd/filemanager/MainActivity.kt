@@ -15,7 +15,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -114,14 +115,20 @@ class MainActivity : ComponentActivity() {
 private fun Browser(root: String, refresh: Int) {
     var path by rememberSaveable { mutableStateOf(root) }
     val scrolls = remember { HashMap<String, LazyListState>() }
-    val loaded by produceState<Pair<String, Result<List<FileEntry>>>?>(null, path, refresh) {
+    val loaded by produceState<Pair<String, Result<List<FileEntry>>>?>(
+        null, path, refresh, FileOps.revision,
+    ) {
         val target = path
         value = target to withContext(Dispatchers.IO) { runCatching { listDir(target) } }
     }
     val up = { path = path.substringBeforeLast('/') }
     BackHandler(enabled = path != root) { up() }
 
+    var renaming by remember { mutableStateOf<FileEntry?>(null) }
+    var deleting by remember { mutableStateOf<FileEntry?>(null) }
+
     Scaffold(
+        bottomBar = { PasteBar(path) },
         topBar = {
             TopAppBar(
                 title = {
@@ -152,25 +159,76 @@ private fun Browser(root: String, refresh: Int) {
                     state = scrolls.getOrPut(path) { LazyListState() },
                 ) {
                     items(entries, key = { it.path }) { entry ->
-                        EntryRow(entry) { if (entry.isDir) path = entry.path }
+                        EntryRow(
+                            entry,
+                            onClick = { if (entry.isDir) path = entry.path },
+                            onCopy = { FileOps.hold(entry, cut = false) },
+                            onCut = { FileOps.hold(entry, cut = true) },
+                            onRename = { renaming = entry },
+                            onDelete = { deleting = entry },
+                        )
                     }
                 }
             }
         }
     }
+
+    renaming?.let { entry ->
+        RenameDialog(entry, onDismiss = { renaming = null }) { newName ->
+            renaming = null
+            FileOps.rename(entry, newName)
+        }
+    }
+    deleting?.let { entry ->
+        DeleteDialog(entry, onDismiss = { deleting = null }) {
+            deleting = null
+            FileOps.delete(entry)
+        }
+    }
+    OperationDialogs()
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EntryRow(entry: FileEntry, onClick: () -> Unit) {
+private fun EntryRow(
+    entry: FileEntry,
+    onClick: () -> Unit,
+    onCopy: () -> Unit,
+    onCut: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val date = DateFormat.getDateFormat(context).format(Date(entry.modifiedUnixSeconds * 1000))
     val detail =
         if (entry.isDir) date
         else "${Formatter.formatShortFileSize(context, entry.sizeBytes.toLong())}, $date"
-    ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        leadingContent = { Text(if (entry.isDir) "📁" else "📄") },
-        headlineContent = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(detail) },
-    )
+    Box {
+        ListItem(
+            modifier = Modifier.combinedClickable(
+                onClick = onClick,
+                onLongClick = { menuOpen = true },
+            ),
+            leadingContent = { Text(if (entry.isDir) "📁" else "📄") },
+            headlineContent = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            supportingContent = { Text(detail) },
+        )
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            listOf(
+                "Copy" to onCopy,
+                "Cut" to onCut,
+                "Rename" to onRename,
+                "Delete" to onDelete,
+            ).forEach { (label, action) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    onClick = {
+                        menuOpen = false
+                        action()
+                    },
+                )
+            }
+        }
+    }
 }

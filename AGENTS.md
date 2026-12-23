@@ -104,21 +104,16 @@ A simple, lightweight Android file manager.
   Cargo.toml, the bindgen, and the JNA dependency must match.
   Record chosen versions in "Current status" below.
 
-## Work plan (one phase at a time; finish and verify before the next)
+## Work plan (no phases)
 
-- [ ] Phase 1: Skeleton + permission flow + browse/view (Rust `list_dir`,
-      simple Compose list, folder navigation, back handling). APK builds
-      locally and in GitHub Actions, installs and browses on the phone.
-- [ ] Phase 2: Rename + delete (confirmation dialog in UI).
-- [ ] Phase 3: Copy / cut / paste with progress, cancel, conflict handling
-      (skip / overwrite / rename).
-- [ ] Phase 4: Polish. Then only features Parsa asks for.
+Simple browse-only app first. Then Parsa asks for features one step at a
+time (copy, cut, remove, rename). Do not add features he did not ask for.
 
 ## Rules for AI assistants
 
 - Read this file before doing anything. Check "Current status" for where
   work stopped; continue from there, do not restart or re-decide.
-- One phase at a time. Do not add features outside the MVP list.
+- No phases. Add only the feature Parsa asks for, one step at a time.
 - Complete files only: no placeholders, no TODOs, no "..." omissions.
 - If you cannot run code, say so; never claim a build/test passed.
 - When Parsa reports an error, fix that error; do not rewrite the project.
@@ -129,22 +124,19 @@ A simple, lightweight Android file manager.
 
 ## Open questions (ask Parsa when reached, do not guess)
 
-- Delete: permanent (with confirm dialog) or trash/recycle bin?
-- Multi-select from the start, or single-item first?
 - App icon (app label decided: Files).
 - Publish one day, or only for Parsa's phone? (Affects signing/permissions.)
 - SD card / USB-OTG support?
 
 ## Current status
 
-- Date: 2026-12-23. Project not created yet. Release keystore CREATED by Parsa on his laptop (alias: filemanager, CN=Parsa, RSA 4096, validity 10000 days) at C:\Users\LOQ100\keystores\filemanager-release.keystore. Temurin JDK 17 installed on the LOQ. Repo created: github.com/parsaiNNerd/innerd-files (public, no license for now). All 4 GitHub signing secrets added (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD).
-- Decisions above are final. Phase 1 prompt was prepared for Claude.
-- Versions chosen: (fill in during Phase 1)
-- What works: nothing yet.
-- Next step: Phase 1 skeleton + browse, then push to GitHub and verify
-  the Actions APK installs on the Xiaomi 14T.
-
-- Simple browse-only app written by Claude (2026-12-23). Versions: Gradle 8.14.3, AGP 8.13.0, Kotlin 2.2.20, Compose BOM 2025.09.00, activity-compose 1.11.0, SDK 36, NDK 28.2.13676358, UniFFI 0.29.4, thiserror 2.0.17, JNA 5.17.0. Rust tests + Kotlin binding generation passed on Claude's side; APK build not yet verified. Next: push to GitHub, check Actions, install on Xiaomi 14T, test browsing. On first commit from Windows run `git update-index --chmod=+x gradlew` after `git add .`.
+- Date: 2026-12-24. Repo: github.com/parsaiNNerd/innerd-files (public). Signed release APK builds in GitHub Actions; all 4 signing secrets are set. Release keystore is on Parsa's laptop (alias: filemanager).
+- Versions: Gradle 8.14.3, AGP 8.13.0, Kotlin 2.2.20, Compose BOM 2025.09.00, activity-compose 1.11.0, SDK 36, NDK 28.2.13676358, UniFFI 0.29.4, thiserror 2.0.17, JNA 5.17.0.
+- What works (confirmed on Xiaomi 14T): browsing.
+- Added, not yet confirmed on the phone: long-press menu with Copy, Cut, Rename, Delete; Paste/Cancel bar; Overwrite / Keep both / Cancel on name conflicts; progress and error dialogs. The 13 Rust tests and Kotlin binding generation pass (Rust 1.91, Linux). The Kotlin UI has NOT been compiled: no Android SDK was available.
+- Rust API: `list_dir`, `rename_item`, `delete_item`, `copy_item`, `move_item` (one item per call, `ConflictPolicy` Fail/Overwrite/KeepBoth). UI state is in `FileOps.kt`, dialogs in `FileDialogs.kt`.
+- Not implemented (only if Parsa asks): multi-select, progress percent, cancel of a running copy, foreground service (Android may stop a long copy if the app stays in the background; a `.files-temp-*` item can then be left in the destination).
+- Next step: push to GitHub, check Actions, install on the phone, test the four operations.
 
 ## Changelog
 
@@ -154,3 +146,10 @@ A simple, lightweight Android file manager.
   release keystore created by Parsa, workflow updated to sign release
   APKs from GitHub Secrets when present.
 - 2026-12-23: Simple browse-only app delivered as ZIP by Claude; checked by Lorax (package, label Files, workflow unchanged, signing from env vars, no keystore inside).
+- 2026-12-23: GitHub Actions build SUCCEEDED (assembleRelease, signed,
+  artifact file-manager-apk 6.81 MB) after two workflow fixes: secrets
+  check moved from step `if:` to env+shell, and setup-android v3 -> v4
+  (Google removed the legacy `tools` package). Next: install APK on
+  Xiaomi 14T and test browsing.
+- 2026-12-23: Parsa installed the signed APK on his Xiaomi 14T and confirmed it works (browsing OK). Next: Parsa picks the next feature (copy / cut / remove / rename), added one step at a time via Claude ZIP.
+- 2026-12-24: Claude added Rename, Copy, Cut (move) and Delete (permanent, with confirmation). Package, label, versions and workflow unchanged. Decided by Parsa: delete is permanent (no trash), single item for now.
