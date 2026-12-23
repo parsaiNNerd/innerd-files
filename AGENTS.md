@@ -1,0 +1,156 @@
+# AGENTS.md — Android File Manager (Rust backend)
+
+> **For any AI assistant working on this project: read this file first.**
+> It contains every decision the owner (Parsa) has made. Do not re-ask
+> questions answered here, and do not change fixed decisions without
+> Parsa's explicit approval. **After every work session, update the
+> "Current status" and "Changelog" sections** so the next AI (Parsa may
+> switch AIs at any time) can continue without losing context.
+
+## What this project is
+
+A simple, lightweight Android file manager.
+
+- Owner: Parsa. Test phone: Xiaomi 14T (arm64). Dev laptop: Windows.
+- Built step by step with AI help (started with Claude free account,
+  so message limits matter: be efficient, complete files, no placeholders).
+- MVP features, and ONLY these for now:
+  1. View/browse files and folders
+  2. Copy
+  3. Cut (move)
+  4. Remove (delete)
+  5. Rename
+- NOT in MVP (later, only if Parsa asks): search, zip, trash/recycle bin,
+  duplicate finder, cloud/FTP/SMB, root access.
+
+## Fixed architecture decisions (do not change without asking)
+
+- **Rust does all heavy/file work.** Listing, copy, cut, delete, rename —
+  all in Rust, compiled to a native library (`.so`). Rust is never
+  translated to Kotlin; Parsa explicitly rejected that idea.
+- **UI: Kotlin + Jetpack Compose + Material 3**, like a normal Android app.
+  No forced design: the AI chooses a simple, clean UI itself. Keep it simple.
+- **Bridge: UniFFI** generates Kotlin bindings that call Rust.
+  (Alternative considered: hand-written JNI. Only switch if profiling shows
+  the bridge is the bottleneck on huge folders.)
+- Package: `io.github.parsainnerd.filemanager` — GitHub username: parsaiNNerd. Package name is permanent identity, never change it after first install/release. App label on the phone: Files. minSdk 26. arm64-v8a only for now.
+- Project layout:
+  - `app/` — Android app (Kotlin/Compose)
+  - `rust/` — Rust crate named `filecore` (pure Rust, no Android/UI code,
+    testable with `cargo test` on a PC)
+  - `.github/workflows/build-apk.yml` — CI (see below)
+- **Gradle compiles Rust itself** (cargo-ndk) and generates UniFFI Kotlin
+  bindings during the build, identically on Windows and Linux CI.
+  Generated files live under `build/` and are never committed.
+- Android-system features stay in Kotlin: All-files-access permission flow,
+  open/share intents, thumbnails, progress notification/foreground service.
+- Direct filesystem paths with `MANAGE_EXTERNAL_STORAGE` permission.
+  Avoid SAF/MediaStore for browsing/copy (slow, per-file IPC);
+  MediaStore only for thumbnails if ever needed.
+
+## Performance rules (Parsa wants the fastest way)
+
+1. One bridge call per operation. Never cross Kotlin<->Rust per file.
+   `list_dir` returns the whole folder; long jobs report progress a few
+   times per second, not per byte/file.
+2. Copy: kernel `copy_file_range` in large chunks (progress + cancel
+   between chunks), fallback 1 MiB buffered copy. Move on same storage =
+   rename (instant). Parallel workers only for many small files.
+   No per-file fsync, no hash-verify unless Parsa enables it.
+3. Release Rust profile: opt-level 3, LTO, codegen-units 1, strip.
+   Judge speed only on release builds.
+4. Keep dependencies minimal. MVP Rust crates: `uniffi` + `thiserror` only.
+   Add rayon/ignore/rusqlite/zip/blake3 only when a feature needs them.
+   No Tokio (file work is blocking I/O; Kotlin coroutines + Rust threads).
+
+## Rust API plan
+
+- `list_dir(path) -> Vec<FileEntry>` — name, path, is_dir, size_bytes,
+  modified_unix_seconds; folders first, then files, name-sorted ignoring case.
+- `rename(path, new_name)`
+- `delete(paths)` — recursive for folders
+- `copy(sources, dest_dir, conflict_policy, progress_callback)` — job, cancellable
+- `move_items(sources, dest_dir, ...)` — rename fast path, copy+delete fallback
+- Typed errors via thiserror + UniFFI. Rust unit tests for core logic.
+
+## Build & CI
+
+- Local: `./gradlew assembleDebug` (Android Studio Run also works).
+  Prerequisites: JDK 17, Android SDK + NDK, Rust with
+  `aarch64-linux-android` target, `cargo-ndk`.
+- GitHub Actions: `.github/workflows/build-apk.yml` runs on every push to
+  `main` (and manually). It installs JDK 17, Android SDK/NDK, Rust,
+  cargo-ndk; runs `cargo test --locked` in `rust/`; builds a signed release APK if the signing secrets exist (else debug);
+  uploads the APK as an artifact
+  (Actions tab -> run -> Artifacts). Keep the project matching these
+  assumptions; if you change them, update the workflow in the same commit.
+- CI debug APKs use a fresh debug signing key per runner: installing a new
+  one over an old one may require uninstalling first, and unknown/changing
+  signing keys trigger Google Play Protect warnings when sideloading.
+  Parsa does not want Play Protect warnings on install. Plan: create ONE
+  personal release keystore early, keep it backed up, store it base64 in
+  GitHub Secrets, and have CI sign release APKs with it (same package name
+  + same key forever = smooth updates, builds reputation). Note: no trick
+  fully removes the first-time sideload warning for an unknown developer;
+  installing via USB/ADB avoids the sideload prompt, and distributing via
+  Google Play (even internal testing) removes it. File managers are a
+  permitted use of All-files access on Play, with a declaration form.
+  GitHub Secrets used by the workflow: KEYSTORE_BASE64, KEYSTORE_PASSWORD,
+  KEY_ALIAS, KEY_PASSWORD. Gradle reads KEYSTORE_FILE/KEYSTORE_PASSWORD/
+  KEY_ALIAS/KEY_PASSWORD from the environment. Never commit a keystore
+  or password; never share them with any AI.
+- Pin exact, mutually compatible versions of everything (AGP, Kotlin,
+  Compose, UniFFI, JNA). No `+`/dynamic versions. UniFFI version in
+  Cargo.toml, the bindgen, and the JNA dependency must match.
+  Record chosen versions in "Current status" below.
+
+## Work plan (one phase at a time; finish and verify before the next)
+
+- [ ] Phase 1: Skeleton + permission flow + browse/view (Rust `list_dir`,
+      simple Compose list, folder navigation, back handling). APK builds
+      locally and in GitHub Actions, installs and browses on the phone.
+- [ ] Phase 2: Rename + delete (confirmation dialog in UI).
+- [ ] Phase 3: Copy / cut / paste with progress, cancel, conflict handling
+      (skip / overwrite / rename).
+- [ ] Phase 4: Polish. Then only features Parsa asks for.
+
+## Rules for AI assistants
+
+- Read this file before doing anything. Check "Current status" for where
+  work stopped; continue from there, do not restart or re-decide.
+- One phase at a time. Do not add features outside the MVP list.
+- Complete files only: no placeholders, no TODOs, no "..." omissions.
+- If you cannot run code, say so; never claim a build/test passed.
+- When Parsa reports an error, fix that error; do not rewrite the project.
+- Keep explanations short; Parsa prefers simple, direct answers.
+- **Update this file at the end of every session**: tick phase checkboxes,
+  fill in versions, note what works, what is broken, and the next step.
+  Commit it with the code changes.
+
+## Open questions (ask Parsa when reached, do not guess)
+
+- Delete: permanent (with confirm dialog) or trash/recycle bin?
+- Multi-select from the start, or single-item first?
+- App icon (app label decided: Files).
+- Publish one day, or only for Parsa's phone? (Affects signing/permissions.)
+- SD card / USB-OTG support?
+
+## Current status
+
+- Date: 2026-12-23. Project not created yet. Release keystore CREATED by Parsa on his laptop (alias: filemanager, CN=Parsa, RSA 4096, validity 10000 days) at C:\Users\LOQ100\keystores\filemanager-release.keystore. Temurin JDK 17 installed on the LOQ. Repo created: github.com/parsaiNNerd/innerd-files (public, no license for now). All 4 GitHub signing secrets added (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD).
+- Decisions above are final. Phase 1 prompt was prepared for Claude.
+- Versions chosen: (fill in during Phase 1)
+- What works: nothing yet.
+- Next step: Phase 1 skeleton + browse, then push to GitHub and verify
+  the Actions APK installs on the Xiaomi 14T.
+
+- Simple browse-only app written by Claude (2026-12-23). Versions: Gradle 8.14.3, AGP 8.13.0, Kotlin 2.2.20, Compose BOM 2025.09.00, activity-compose 1.11.0, SDK 36, NDK 28.2.13676358, UniFFI 0.29.4, thiserror 2.0.17, JNA 5.17.0. Rust tests + Kotlin binding generation passed on Claude's side; APK build not yet verified. Next: push to GitHub, check Actions, install on Xiaomi 14T, test browsing. On first commit from Windows run `git update-index --chmod=+x gradlew` after `git add .`.
+
+## Changelog
+
+- 2026-12-23: Project defined with Parsa (scope, Rust backend, simple UI
+  chosen by AI, GitHub Actions APK build, this handoff file created).
+- 2026-12-23: Package name locked (io.github.parsainnerd.filemanager),
+  release keystore created by Parsa, workflow updated to sign release
+  APKs from GitHub Secrets when present.
+- 2026-12-23: Simple browse-only app delivered as ZIP by Claude; checked by Lorax (package, label Files, workflow unchanged, signing from env vars, no keystore inside).

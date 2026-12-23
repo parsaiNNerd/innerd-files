@@ -1,0 +1,8 @@
+.gradle/
+build/
+**/build/
+rust/target/
+local.properties
+.idea/
+*.keystore
+*.jks
