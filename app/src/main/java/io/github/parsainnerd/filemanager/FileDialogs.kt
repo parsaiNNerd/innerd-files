@@ -17,23 +17,33 @@ import androidx.compose.ui.unit.dp
 import io.github.parsainnerd.filemanager.core.ConflictPolicy
 import io.github.parsainnerd.filemanager.core.FileEntry
 
-/** Bar with Paste and Cancel, shown while something is copied or cut. */
+/**
+ * Bar with Paste and Cancel, shown while something is copied or cut.
+ * [folder] is null where there is no folder to paste into.
+ */
 @Composable
-fun PasteBar(folder: String) {
+fun PasteBar(folder: String?) {
     val clip = FileOps.clip ?: return
     Surface(tonalElevation = 3.dp) {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "${if (clip.cut) "Move" else "Copy"}: ${clip.name}",
-                Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${if (clip.cut) "Move" else "Copy"}: ${clip.name}",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (folder == null) {
+                    Text("Open a folder to paste", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             TextButton(onClick = FileOps::clear) { Text("Cancel") }
-            Button(onClick = { FileOps.paste(folder) }) { Text("Paste") }
+            Button(
+                onClick = { if (folder != null) FileOps.paste(folder) },
+                enabled = folder != null,
+            ) { Text("Paste") }
         }
     }
 }

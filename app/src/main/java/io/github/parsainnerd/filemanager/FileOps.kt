@@ -1,5 +1,7 @@
 package io.github.parsainnerd.filemanager
 
+import android.content.Context
+import android.media.MediaScannerConnection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +45,13 @@ object FileOps {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    /** Application context, used to keep MediaStore up to date. */
+    private var appContext: Context? = null
+
+    fun attach(context: Context) {
+        appContext = context.applicationContext
+    }
+
     fun hold(entry: FileEntry, cut: Boolean) {
         clip = Clip(entry.path, entry.name, cut)
     }
@@ -53,18 +62,30 @@ object FileOps {
     }
 
     fun rename(entry: FileEntry, newName: String) =
-        launchJob("Renaming…", onSuccess = { if (entry.name != newName) forget(entry.path) }) {
+        launchJob(
+            "Renaming…",
+            changed = listOf(entry.path, "${entry.path.substringBeforeLast('/')}/$newName"),
+            onSuccess = { if (entry.name != newName) forget(entry.path) },
+        ) {
             renameItem(entry.path, newName)
         }
 
     fun delete(entry: FileEntry) =
-        launchJob("Deleting…", onSuccess = { forget(entry.path) }) { deleteItem(entry.path) }
+        launchJob("Deleting…", listOf(entry.path), onSuccess = { forget(entry.path) }) {
+            deleteItem(entry.path)
+        }
 
     fun paste(destination: String, policy: ConflictPolicy = ConflictPolicy.FAIL) {
         val item = clip ?: return
         conflict = null
+        // "Keep both" and copying into the same folder pick a new name,
+        // so then the whole destination folder is rescanned.
+        val newName = policy == ConflictPolicy.KEEP_BOTH ||
+            item.path.substringBeforeLast('/') == destination
+        val target = if (newName) destination else "$destination/${item.name}"
         launchJob(
             if (item.cut) "Moving…" else "Copying…",
+            changed = if (item.cut) listOf(item.path, target) else listOf(target),
             onSuccess = { clip = null },
             onExists = { conflict = destination },
         ) {
@@ -84,6 +105,7 @@ object FileOps {
 
     private fun launchJob(
         label: String,
+        changed: List<String>,
         onSuccess: () -> Unit,
         onExists: (() -> Unit)? = null,
         work: () -> Unit,
@@ -104,6 +126,16 @@ object FileOps {
                 },
             )
             revision++
+            // Also after a failure: part of the work may have been done.
+            rescan(changed)
+        }
+    }
+
+    /** Asks MediaStore to re-read these paths, then reloads the list again. */
+    private fun rescan(paths: List<String>) {
+        val context = appContext ?: return
+        MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { _, _ ->
+            scope.launch { revision++ }
         }
     }
 }
