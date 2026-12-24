@@ -15,8 +15,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -122,6 +120,7 @@ enum class Screen(val media: MediaList? = null) {
     AUDIO(MediaList.AUDIO),
     DOCUMENTS(MediaList.DOCUMENTS),
     APKS(MediaList.APKS),
+    TRASH,
 }
 
 private fun rootOf(screen: Screen): String =
@@ -143,6 +142,9 @@ private fun App(refresh: Int) {
             path = rootOf(target)
             screen = target
         }
+    } else if (screen == Screen.TRASH) {
+        BackHandler { screen = Screen.HOME }
+        TrashScreen(refresh, onBack = { screen = Screen.HOME })
     } else {
         val inSubfolder = screen.media == null && path != rootOf(screen)
         fun back() {
@@ -195,20 +197,55 @@ private fun Browser(
         else -> "Internal storage"
     }
     var renaming by remember { mutableStateOf<FileEntry?>(null) }
-    var deleting by remember { mutableStateOf<FileEntry?>(null) }
+    var deleting by remember { mutableStateOf<List<FileEntry>?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    val activity = LocalContext.current
+    val result = loaded?.takeIf { it.key == key }?.result
+    // The trash folder has its own screen, so it is not shown among folders.
+    val entries = result?.getOrNull()?.filterNot { it.path == trashDir }
+    val selection = FileOps.selection
+    val chosen = entries.orEmpty().filter { selection?.contains(it.path) == true }
+    val listState = scrolls.getOrPut(key) { LazyListState() }
+    BackHandler(enabled = selection != null) { FileOps.selection = null }
+    LaunchedEffect(entries, FileOps.reveal) {
+        val index = entries?.indexOfFirst { it.path == FileOps.reveal } ?: -1
+        if (index >= 0) {
+            listState.scrollToItem(index)
+            FileOps.reveal = null
+        }
+    }
 
     Scaffold(
         bottomBar = { PasteBar(if (media == null) path else null) },
         topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-            )
+            if (selection != null) {
+                SelectionBar(
+                    count = chosen.size,
+                    onSelectAll = {
+                        FileOps.selection = entries.orEmpty().map { it.path }.toSet()
+                    },
+                    actions = listOf(
+                        "Copy" to { FileOps.hold(chosen, cut = false) },
+                        "Cut" to { FileOps.hold(chosen, cut = true) },
+                        "Delete" to { deleting = chosen },
+                    ),
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                    actions = {
+                        if (media == null) {
+                            TextButton(onClick = { creating = true }) {
+                                Text("+", style = MaterialTheme.typography.headlineSmall)
+                            }
+                        }
+                    },
+                )
+            }
         }
     ) { padding ->
-        val result = loaded?.takeIf { it.key == key }?.result
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-            val entries = result?.getOrNull()
             when {
                 result == null -> CircularProgressIndicator()
                 entries == null -> Text(
@@ -219,16 +256,43 @@ private fun Browser(
                     Text(if (media == null) "This folder is empty" else "No files found")
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
-                    state = scrolls.getOrPut(key) { LazyListState() },
+                    state = listState,
                 ) {
                     items(entries, key = { it.path }) { entry ->
-                        EntryRow(
-                            entry,
-                            onClick = { if (entry.isDir) onOpenFolder(entry.path) },
-                            onCopy = { FileOps.hold(entry, cut = false) },
-                            onCut = { FileOps.hold(entry, cut = true) },
-                            onRename = { renaming = entry },
-                            onDelete = { deleting = entry },
+                        val date = DateFormat.getDateFormat(activity)
+                            .format(Date(entry.modifiedUnixSeconds * 1000))
+                        val open = if (entry.isDir) {
+                            emptyList<Pair<String, () -> Unit>>()
+                        } else {
+                            listOf<Pair<String, () -> Unit>>(
+                                "Open" to { openFile(activity, entry.path) },
+                                "Open with" to { openFile(activity, entry.path, chooser = true) },
+                            )
+                        }
+                        ItemRow(
+                            isDir = entry.isDir,
+                            name = entry.name,
+                            detail = if (entry.isDir) {
+                                date
+                            } else {
+                                val size = entry.sizeBytes.toLong()
+                                "${Formatter.formatShortFileSize(activity, size)}, $date"
+                            },
+                            selected = selection?.contains(entry.path),
+                            menu = open + listOf<Pair<String, () -> Unit>>(
+                                "Copy" to { FileOps.hold(listOf(entry), cut = false) },
+                                "Cut" to { FileOps.hold(listOf(entry), cut = true) },
+                                "Rename" to { renaming = entry },
+                                "Delete" to { deleting = listOf(entry) },
+                                "Select" to { FileOps.selection = setOf(entry.path) },
+                            ),
+                            onClick = {
+                                when {
+                                    selection != null -> FileOps.toggle(entry.path)
+                                    entry.isDir -> onOpenFolder(entry.path)
+                                    else -> openFile(activity, entry.path)
+                                }
+                            },
                         )
                     }
                 }
@@ -242,56 +306,18 @@ private fun Browser(
             FileOps.rename(entry, newName)
         }
     }
-    deleting?.let { entry ->
-        DeleteDialog(entry, onDismiss = { deleting = null }) {
-            deleting = null
-            FileOps.delete(entry)
+    deleting?.let { items ->
+        ConfirmDialog(
+            "Move ${items.singleOrNull()?.name ?: "${items.size} items"} to trash?",
+            "Move to trash",
+            onDismiss = { deleting = null },
+        ) { FileOps.trash(items) }
+    }
+    if (creating) {
+        NewFolderDialog(onDismiss = { creating = false }) { name ->
+            creating = false
+            FileOps.newFolder(path, name)
         }
     }
     OperationDialogs()
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun EntryRow(
-    entry: FileEntry,
-    onClick: () -> Unit,
-    onCopy: () -> Unit,
-    onCut: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val date = DateFormat.getDateFormat(context).format(Date(entry.modifiedUnixSeconds * 1000))
-    val detail =
-        if (entry.isDir) date
-        else "${Formatter.formatShortFileSize(context, entry.sizeBytes.toLong())}, $date"
-    Box {
-        ListItem(
-            modifier = Modifier.combinedClickable(
-                onClick = onClick,
-                onLongClick = { menuOpen = true },
-            ),
-            leadingContent = { Text(if (entry.isDir) "📁" else "📄") },
-            headlineContent = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(detail) },
-        )
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            listOf(
-                "Copy" to onCopy,
-                "Cut" to onCut,
-                "Rename" to onRename,
-                "Delete" to onDelete,
-            ).forEach { (label, action) ->
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    onClick = {
-                        menuOpen = false
-                        action()
-                    },
-                )
-            }
-        }
-    }
 }

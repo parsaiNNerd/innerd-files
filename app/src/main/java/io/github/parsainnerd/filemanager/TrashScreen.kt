@@ -1,0 +1,115 @@
+package io.github.parsainnerd.filemanager
+
+import android.os.Environment
+import android.text.format.DateFormat
+import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import io.github.parsainnerd.filemanager.core.TrashEntry
+import io.github.parsainnerd.filemanager.core.listTrash
+import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TrashScreen(refresh: Int, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val loaded by produceState<Result<List<TrashEntry>>?>(null, refresh, FileOps.revision) {
+        value = withContext(Dispatchers.IO) { runCatching { listTrash(trashDir) } }
+    }
+    val entries = loaded?.getOrNull().orEmpty()
+    val selection = FileOps.selection
+    val chosen = entries.filter { selection?.contains(it.id) == true }.map { it.id }
+    var deleting by remember { mutableStateOf<List<String>?>(null) }
+    var emptying by remember { mutableStateOf(false) }
+    BackHandler(enabled = selection != null) { FileOps.selection = null }
+
+    Scaffold(
+        topBar = {
+            if (selection != null) {
+                SelectionBar(
+                    count = chosen.size,
+                    onSelectAll = { FileOps.selection = entries.map { it.id }.toSet() },
+                    actions = listOf(
+                        "Restore" to { FileOps.restore(chosen) },
+                        "Delete forever" to { deleting = chosen },
+                    ),
+                )
+            } else {
+                TopAppBar(
+                    title = { Text("Trash") },
+                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                    actions = {
+                        TextButton(
+                            onClick = { emptying = true },
+                            enabled = entries.isNotEmpty(),
+                        ) { Text("Empty trash") }
+                    },
+                )
+            }
+        },
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            val result = loaded
+            when {
+                result == null -> CircularProgressIndicator()
+                result.isFailure -> Text(
+                    result.exceptionOrNull()?.message ?: "Cannot open the trash",
+                    Modifier.padding(32.dp),
+                )
+                entries.isEmpty() -> Text("Trash is empty")
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(entries, key = { it.id }) { entry ->
+                        val folder = entry.originalPath.substringBeforeLast('/').replaceFirst(
+                            Environment.getExternalStorageDirectory().absolutePath,
+                            "Internal storage",
+                        )
+                        val date = DateFormat.getDateFormat(context)
+                            .format(Date(entry.deletedUnixSeconds * 1000))
+                        val size = Formatter.formatShortFileSize(context, entry.sizeBytes.toLong())
+                        ItemRow(
+                            isDir = entry.isDir,
+                            name = entry.name,
+                            detail = "From $folder\nDeleted $date, $size",
+                            selected = selection?.contains(entry.id),
+                            menu = listOf(
+                                "Restore" to { FileOps.restore(listOf(entry.id)) },
+                                "Delete forever" to { deleting = listOf(entry.id) },
+                                "Select" to { FileOps.selection = setOf(entry.id) },
+                            ),
+                            onClick = { openMenu ->
+                                if (selection != null) FileOps.toggle(entry.id) else openMenu()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    deleting?.let { ids ->
+        val name = entries.firstOrNull { it.id == ids.singleOrNull() }?.name
+        ConfirmDialog(
+            "Delete ${name ?: "${ids.size} items"} forever? This cannot be undone",
+            "Delete forever",
+            onDismiss = { deleting = null },
+        ) { FileOps.deleteForever(ids) }
+    }
+    if (emptying) {
+        ConfirmDialog(
+            "Delete everything in the trash? This cannot be undone",
+            "Empty trash",
+            onDismiss = { emptying = false },
+        ) { FileOps.emptyAll() }
+    }
+    OperationDialogs()
+}

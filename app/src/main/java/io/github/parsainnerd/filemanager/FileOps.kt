@@ -2,33 +2,56 @@ package io.github.parsainnerd.filemanager
 
 import android.content.Context
 import android.media.MediaScannerConnection
+import android.os.Environment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.parsainnerd.filemanager.core.BatchReport
 import io.github.parsainnerd.filemanager.core.ConflictPolicy
 import io.github.parsainnerd.filemanager.core.FileEntry
 import io.github.parsainnerd.filemanager.core.FileException
-import io.github.parsainnerd.filemanager.core.copyItem
-import io.github.parsainnerd.filemanager.core.deleteItem
-import io.github.parsainnerd.filemanager.core.moveItem
+import io.github.parsainnerd.filemanager.core.copyItems
+import io.github.parsainnerd.filemanager.core.createFolder
+import io.github.parsainnerd.filemanager.core.deleteTrashItems
+import io.github.parsainnerd.filemanager.core.emptyTrash
+import io.github.parsainnerd.filemanager.core.moveItems
 import io.github.parsainnerd.filemanager.core.renameItem
+import io.github.parsainnerd.filemanager.core.restoreItems
+import io.github.parsainnerd.filemanager.core.trashItems
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The item waiting to be pasted. */
-data class Clip(val path: String, val name: String, val cut: Boolean)
+/** The items waiting to be pasted. */
+data class Clip(val paths: List<String>, val cut: Boolean) {
+    val label: String
+        get() = if (paths.size == 1) paths[0].substringAfterLast('/') else "${paths.size} items"
+}
+
+/** The hidden trash folder on internal storage. */
+val trashDir: String
+    get() = File(Environment.getExternalStorageDirectory(), ".FilesTrash").absolutePath
 
 /**
  * State of file operations. It lives outside the Activity so a running
- * operation and the clipboard survive screen rotation.
+ * operation, the clipboard and the selection survive screen rotation.
  */
 object FileOps {
     var clip by mutableStateOf<Clip?>(null)
         private set
+
+    /**
+     * Multi-select: null when off. Holds paths, or ids on the Trash screen.
+     */
+    var selection by mutableStateOf<Set<String>?>(null)
+
+    /** A newly created folder that the list should scroll to. */
+    var reveal by mutableStateOf<String?>(null)
 
     /** Text of the progress dialog while an operation runs, else null. */
     var busy by mutableStateOf<String?>(null)
@@ -52,8 +75,14 @@ object FileOps {
         appContext = context.applicationContext
     }
 
-    fun hold(entry: FileEntry, cut: Boolean) {
-        clip = Clip(entry.path, entry.name, cut)
+    fun toggle(key: String) {
+        val current = selection ?: return
+        selection = if (key in current) current - key else current + key
+    }
+
+    fun hold(entries: List<FileEntry>, cut: Boolean) {
+        selection = null
+        if (entries.isNotEmpty()) clip = Clip(entries.map { it.path }, cut)
     }
 
     fun clear() {
@@ -61,62 +90,87 @@ object FileOps {
         conflict = null
     }
 
-    fun rename(entry: FileEntry, newName: String) =
+    fun rename(entry: FileEntry, newName: String) {
+        val newPath = "${entry.path.substringBeforeLast('/')}/$newName"
         launchJob(
             "Renaming…",
-            changed = listOf(entry.path, "${entry.path.substringBeforeLast('/')}/$newName"),
-            onSuccess = { if (entry.name != newName) forget(entry.path) },
+            onDone = { if (entry.name != newName) forget(listOf(entry.path)) },
         ) {
             renameItem(entry.path, newName)
+            BatchReport(listOf(entry.path, newPath), emptyList())
         }
+    }
 
-    fun delete(entry: FileEntry) =
-        launchJob("Deleting…", listOf(entry.path), onSuccess = { forget(entry.path) }) {
-            deleteItem(entry.path)
+    fun newFolder(parent: String, name: String) {
+        var created: String? = null
+        launchJob("Creating folder…", onDone = { reveal = created }) {
+            val path = createFolder(parent, name)
+            created = path
+            BatchReport(listOf(path), emptyList())
         }
+    }
 
     fun paste(destination: String, policy: ConflictPolicy = ConflictPolicy.FAIL) {
         val item = clip ?: return
         conflict = null
-        // "Keep both" and copying into the same folder pick a new name,
-        // so then the whole destination folder is rescanned.
-        val newName = policy == ConflictPolicy.KEEP_BOTH ||
-            item.path.substringBeforeLast('/') == destination
-        val target = if (newName) destination else "$destination/${item.name}"
         launchJob(
             if (item.cut) "Moving…" else "Copying…",
-            changed = if (item.cut) listOf(item.path, target) else listOf(target),
-            onSuccess = { clip = null },
+            // Keep the clipboard if nothing at all could be pasted.
+            onDone = { if (it.changed.isNotEmpty()) clip = null },
             onExists = { conflict = destination },
         ) {
             if (item.cut) {
-                moveItem(item.path, destination, policy)
+                moveItems(item.paths, destination, policy)
             } else {
-                copyItem(item.path, destination, policy)
+                copyItems(item.paths, destination, policy)
             }
         }
     }
 
-    /** Drops the clipboard if its item was renamed or deleted. */
-    private fun forget(path: String) {
-        val held = clip?.path ?: return
-        if (held == path || held.startsWith("$path/")) clip = null
+    fun trash(entries: List<FileEntry>) {
+        val paths = entries.map { it.path }
+        launchJob("Moving to trash…", onDone = { forget(it.changed) }) {
+            trashItems(paths, trashDir)
+        }
+    }
+
+    fun restore(ids: List<String>) =
+        launchJob("Restoring…") { restoreItems(ids, trashDir) }
+
+    fun deleteForever(ids: List<String>) =
+        launchJob("Deleting…") { deleteTrashItems(ids, trashDir) }
+
+    fun emptyAll() = launchJob("Emptying trash…") { emptyTrash(trashDir) }
+
+    /** Drops clipboard items that were renamed or moved to the trash. */
+    private fun forget(gone: List<String>) {
+        val held = clip ?: return
+        val removed = gone.toHashSet()
+        val left = held.paths.filterNot { path ->
+            generateSequence(path) { p -> p.substringBeforeLast('/', "").ifEmpty { null } }
+                .any { it in removed }
+        }
+        clip = if (left.isEmpty()) null else held.copy(paths = left)
     }
 
     private fun launchJob(
         label: String,
-        changed: List<String>,
-        onSuccess: () -> Unit,
+        onDone: (BatchReport) -> Unit = {},
         onExists: (() -> Unit)? = null,
-        work: () -> Unit,
+        work: () -> BatchReport,
     ) {
         if (busy != null) return
         busy = label
+        selection = null
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching(work) }
             busy = null
             result.fold(
-                onSuccess = { onSuccess() },
+                onSuccess = { report ->
+                    onDone(report)
+                    if (report.failures.isNotEmpty()) error = describe(report)
+                    rescan(report.changed)
+                },
                 onFailure = {
                     if (it is FileException.AlreadyExists && onExists != null) {
                         onExists()
@@ -126,16 +180,23 @@ object FileOps {
                 },
             )
             revision++
-            // Also after a failure: part of the work may have been done.
-            rescan(changed)
         }
+    }
+
+    private fun describe(report: BatchReport): String {
+        val shown = report.failures.take(8).joinToString("\n") { "${it.name}: ${it.message}" }
+        val more = report.failures.size - 8
+        return "${report.failures.size} item(s) skipped or failed:\n$shown" +
+            if (more > 0) "\n…and $more more" else ""
     }
 
     /** Asks MediaStore to re-read these paths, then reloads the list again. */
     private fun rescan(paths: List<String>) {
         val context = appContext ?: return
+        if (paths.isEmpty()) return
+        val left = AtomicInteger(paths.size)
         MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { _, _ ->
-            scope.launch { revision++ }
+            if (left.decrementAndGet() == 0) scope.launch { revision++ }
         }
     }
 }

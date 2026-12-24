@@ -75,6 +75,18 @@ fun HomeScreen(refresh: Int, onOpen: (Screen) -> Unit) {
                 Spacer(Modifier.width(20.dp))
                 Text("Recent files", style = MaterialTheme.typography.bodyLarge)
             }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .clickable { onOpen(Screen.TRASH) }
+                    .padding(horizontal = 8.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("🗑️", fontSize = 22.sp)
+                Spacer(Modifier.width(20.dp))
+                Text("Trash", style = MaterialTheme.typography.bodyLarge)
+            }
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
             Heading("Categories")

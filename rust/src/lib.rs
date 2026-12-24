@@ -34,6 +34,8 @@ pub enum FileError {
     SameFolder,
     #[error("Cannot overwrite a folder that contains the item itself")]
     ReplacesSource,
+    #[error("This is the trash folder or something inside it")]
+    IsTrash,
     #[error("File error: {0}")]
     Io(io::Error),
 }
@@ -87,13 +89,7 @@ pub enum ConflictPolicy {
 /// Renames a file or folder inside its parent. Never overwrites.
 #[uniffi::export]
 pub fn rename_item(path: String, new_name: String) -> Result<(), FileError> {
-    if new_name.trim().is_empty()
-        || new_name == "."
-        || new_name == ".."
-        || new_name.contains(['/', '\0'])
-    {
-        return Err(FileError::InvalidName);
-    }
+    check_name(&new_name)?;
     let source = Path::new(&path);
     fs::symlink_metadata(source)?;
     let parent = source.parent().ok_or(FileError::InvalidName)?;
@@ -132,14 +128,16 @@ pub fn delete_item(path: String) -> Result<(), FileError> {
 /// folder always creates a "name (copy)" duplicate.
 #[uniffi::export]
 pub fn copy_item(source: String, dest_dir: String, policy: ConflictPolicy) -> Result<(), FileError> {
-    transfer(Path::new(&source), Path::new(&dest_dir), policy, false, true)
+    transfer(Path::new(&source), Path::new(&dest_dir), policy, false, true)?;
+    Ok(())
 }
 
 /// Moves a file or folder into `dest_dir`: instant rename when possible,
 /// otherwise copy and then delete the original.
 #[uniffi::export]
 pub fn move_item(source: String, dest_dir: String, policy: ConflictPolicy) -> Result<(), FileError> {
-    transfer(Path::new(&source), Path::new(&dest_dir), policy, true, true)
+    transfer(Path::new(&source), Path::new(&dest_dir), policy, true, true)?;
+    Ok(())
 }
 
 /// The new item is first built under a temporary name in `dest_dir` and only
@@ -151,7 +149,7 @@ fn transfer(
     policy: ConflictPolicy,
     is_move: bool,
     allow_rename: bool,
-) -> Result<(), FileError> {
+) -> Result<PathBuf, FileError> {
     let meta = fs::symlink_metadata(source)?;
     let name = source.file_name().ok_or(FileError::InvalidName)?;
     let parent = source.parent().ok_or(FileError::InvalidName)?;
@@ -208,7 +206,7 @@ fn transfer(
             ))
         })?;
     }
-    Ok(())
+    Ok(target)
 }
 
 /// Puts `staged` at `target`, replacing whatever is there only on success.
@@ -230,6 +228,379 @@ fn install(staged: &Path, target: &Path) -> Result<(), FileError> {
             format!("replaced, but the old item was left as {} ({e})", backup.display()),
         ))
     })
+}
+
+fn check_name(name: &str) -> Result<(), FileError> {
+    if name.trim().is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) {
+        return Err(FileError::InvalidName);
+    }
+    Ok(())
+}
+
+/// Creates a folder in `parent` and returns its path. Never overwrites.
+#[uniffi::export]
+pub fn create_folder(parent: String, name: String) -> Result<String, FileError> {
+    check_name(&name)?;
+    let path = Path::new(&parent).join(&name);
+    if exists(&path)? {
+        return Err(FileError::AlreadyExists);
+    }
+    fs::create_dir(&path)?;
+    Ok(text(&path))
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct BatchFailure {
+    pub name: String,
+    pub message: String,
+}
+
+/// Result of an operation on several items. One failing item does not stop
+/// the others.
+#[derive(Debug, Default, uniffi::Record)]
+pub struct BatchReport {
+    /// Paths that appeared or disappeared, for refreshing the media index.
+    pub changed: Vec<String>,
+    pub failures: Vec<BatchFailure>,
+}
+
+impl BatchReport {
+    fn fail(&mut self, path: &str, error: impl std::fmt::Display) {
+        let name = Path::new(path)
+            .file_name()
+            .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned());
+        self.failures.push(BatchFailure {
+            name,
+            message: error.to_string(),
+        });
+    }
+}
+
+#[uniffi::export]
+pub fn copy_items(
+    sources: Vec<String>,
+    dest_dir: String,
+    policy: ConflictPolicy,
+) -> Result<BatchReport, FileError> {
+    transfer_all(&sources, Path::new(&dest_dir), policy, false)
+}
+
+#[uniffi::export]
+pub fn move_items(
+    sources: Vec<String>,
+    dest_dir: String,
+    policy: ConflictPolicy,
+) -> Result<BatchReport, FileError> {
+    transfer_all(&sources, Path::new(&dest_dir), policy, true)
+}
+
+/// With `ConflictPolicy::Fail`, returns `AlreadyExists` before touching
+/// anything if any item would collide, so the caller can ask once.
+fn transfer_all(
+    sources: &[String],
+    dest_dir: &Path,
+    policy: ConflictPolicy,
+    is_move: bool,
+) -> Result<BatchReport, FileError> {
+    let dest = fs::canonicalize(dest_dir)?;
+    if policy == ConflictPolicy::Fail {
+        for source in sources.iter().map(Path::new) {
+            let (Some(name), Some(parent)) = (source.file_name(), source.parent()) else {
+                continue;
+            };
+            let Ok(parent) = fs::canonicalize(parent) else {
+                continue;
+            };
+            let into_itself = fs::symlink_metadata(source).is_ok_and(|m| m.is_dir())
+                && dest.starts_with(parent.join(name));
+            if parent != dest && !into_itself && exists(source)? && exists(&dest.join(name))? {
+                return Err(FileError::AlreadyExists);
+            }
+        }
+    }
+
+    let mut report = BatchReport::default();
+    // Targets written by this batch must never be overwritten by it.
+    let mut written: Vec<PathBuf> = Vec::new();
+    for (index, path) in sources.iter().enumerate() {
+        let source = Path::new(path);
+        let target = source.file_name().map(|name| dest.join(name));
+        let mut policy = policy;
+        if let Some(target) = &target {
+            if written.contains(target) {
+                policy = ConflictPolicy::KeepBoth;
+            } else if policy == ConflictPolicy::Overwrite
+                && sources.iter().enumerate().any(|(other, s)| {
+                    other != index && real_path(Path::new(s)).is_some_and(|s| s.starts_with(target))
+                        && real_path(source).as_ref() != Some(target)
+                })
+            {
+                report.fail(path, FileError::ReplacesSource);
+                continue;
+            }
+        }
+        match transfer(source, &dest, policy, is_move, true) {
+            Ok(target) => {
+                if is_move {
+                    report.changed.push(path.clone());
+                }
+                report.changed.push(text(&target));
+                written.push(target);
+            }
+            Err(e) => report.fail(path, e),
+        }
+    }
+    Ok(report)
+}
+
+/// Permanently deletes several items.
+#[uniffi::export]
+pub fn delete_items(paths: Vec<String>) -> BatchReport {
+    let mut report = BatchReport::default();
+    for path in paths {
+        match delete_item(path.clone()) {
+            Ok(()) => report.changed.push(path),
+            Err(e) => report.fail(&path, e),
+        }
+    }
+    report
+}
+
+// ---- Trash ----
+//
+// <trash>/<id>/data/<original name>   the item itself
+// <trash>/<id>/info                   "<deletion time>\n<original path>"
+
+#[derive(Debug, uniffi::Record)]
+pub struct TrashEntry {
+    pub id: String,
+    pub name: String,
+    pub original_path: String,
+    pub deleted_unix_seconds: i64,
+    /// For folders: the size of everything inside.
+    pub size_bytes: u64,
+    pub is_dir: bool,
+}
+
+fn prepare_trash(trash_dir: &str) -> Result<PathBuf, FileError> {
+    let trash = Path::new(trash_dir);
+    fs::create_dir_all(trash)?;
+    // Keeps gallery and music apps from showing deleted media.
+    let marker = trash.join(".nomedia");
+    if !exists(&marker)? {
+        fs::File::create(marker)?;
+    }
+    Ok(fs::canonicalize(trash)?)
+}
+
+/// Moves items into the trash: an instant rename when possible.
+#[uniffi::export]
+pub fn trash_items(paths: Vec<String>, trash_dir: String) -> Result<BatchReport, FileError> {
+    let trash = prepare_trash(&trash_dir)?;
+    let mut report = BatchReport::default();
+    for path in paths {
+        match trash_one(Path::new(&path), &trash) {
+            Ok(()) => report.changed.push(path),
+            Err(e) => report.fail(&path, e),
+        }
+    }
+    Ok(report)
+}
+
+#[uniffi::export]
+pub fn trash_item(path: String, trash_dir: String) -> Result<(), FileError> {
+    trash_one(Path::new(&path), &prepare_trash(&trash_dir)?)
+}
+
+fn trash_one(source: &Path, trash: &Path) -> Result<(), FileError> {
+    fs::symlink_metadata(source)?;
+    let name = source.file_name().ok_or(FileError::InvalidName)?;
+    let real = real_path(source).ok_or(FileError::NotFound)?;
+    if real.starts_with(trash) || trash.starts_with(&real) {
+        return Err(FileError::IsTrash);
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let slot = new_slot(trash, now.as_millis())?;
+    let data = slot.join("data");
+    let result = fs::create_dir(&data)
+        .and_then(|()| {
+            fs::write(
+                slot.join("info"),
+                format!("{}\n{}", now.as_secs(), text(source)),
+            )
+        })
+        .map_err(FileError::from)
+        .and_then(|()| transfer(source, &data, ConflictPolicy::Fail, true, true));
+    match result {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            // A complete copy may exist if only removing the original failed.
+            if !exists(&data.join(name)).unwrap_or(true) {
+                let _ = fs::remove_dir_all(&slot);
+            }
+            Err(e)
+        }
+    }
+}
+
+fn new_slot(trash: &Path, millis: u128) -> io::Result<PathBuf> {
+    let mut number = 0u32;
+    loop {
+        let slot = trash.join(format!("{millis}-{number}"));
+        match fs::create_dir(&slot) {
+            Ok(()) => return Ok(slot),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => number += 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// The slot of `id`, refusing anything that would leave the trash folder.
+fn slot_of(trash_dir: &str, id: &str) -> Result<PathBuf, FileError> {
+    check_name(id)?;
+    let slot = Path::new(trash_dir).join(id);
+    fs::symlink_metadata(&slot)?;
+    Ok(slot)
+}
+
+/// The trashed item and its recorded deletion time and original path.
+fn read_slot(slot: &Path) -> Result<(PathBuf, i64, String), FileError> {
+    let info = fs::read_to_string(slot.join("info"))?;
+    let (time, original) = info.split_once('\n').ok_or(FileError::NotFound)?;
+    let name = Path::new(original).file_name().ok_or(FileError::NotFound)?;
+    let item = slot.join("data").join(name);
+    fs::symlink_metadata(&item)?;
+    Ok((item, time.parse().unwrap_or(0), original.to_string()))
+}
+
+/// Trashed items, most recently deleted first. Damaged entries are skipped.
+#[uniffi::export]
+pub fn list_trash(trash_dir: String) -> Result<Vec<TrashEntry>, FileError> {
+    let mut entries = Vec::new();
+    if !exists(Path::new(&trash_dir))? {
+        return Ok(entries);
+    }
+    for slot in fs::read_dir(&trash_dir)? {
+        let slot = slot?;
+        let Ok((item, deleted, original_path)) = read_slot(&slot.path()) else {
+            continue;
+        };
+        let Ok(meta) = fs::symlink_metadata(&item) else {
+            continue;
+        };
+        entries.push(TrashEntry {
+            id: slot.file_name().to_string_lossy().into_owned(),
+            name: item
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            original_path,
+            deleted_unix_seconds: deleted,
+            size_bytes: tree_size(&item),
+            is_dir: meta.is_dir(),
+        });
+    }
+    entries.sort_by(|a, b| {
+        b.deleted_unix_seconds
+            .cmp(&a.deleted_unix_seconds)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(entries)
+}
+
+fn tree_size(path: &Path) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if !meta.is_dir() {
+        return meta.len();
+    }
+    fs::read_dir(path).map_or(0, |items| {
+        items.flatten().map(|item| tree_size(&item.path())).sum()
+    })
+}
+
+/// Puts an item back in its original folder, recreating the folder if needed.
+/// A taken name gets a "(copy)" name; nothing is overwritten.
+#[uniffi::export]
+pub fn restore_item(id: String, trash_dir: String) -> Result<String, FileError> {
+    let slot = slot_of(&trash_dir, &id)?;
+    let (item, _, original) = read_slot(&slot)?;
+    let parent = Path::new(&original).parent().ok_or(FileError::InvalidName)?;
+    fs::create_dir_all(parent)?;
+    // The slot is inside another folder than `parent`, so this is a real move.
+    let target = transfer(&item, parent, ConflictPolicy::KeepBoth, true, true)?;
+    // The item is safely back; a leftover empty slot is not an error.
+    let _ = fs::remove_dir_all(&slot);
+    Ok(text(&target))
+}
+
+#[uniffi::export]
+pub fn restore_items(ids: Vec<String>, trash_dir: String) -> BatchReport {
+    let mut report = BatchReport::default();
+    for id in ids {
+        let name = slot_of(&trash_dir, &id)
+            .and_then(|slot| read_slot(&slot))
+            .map_or_else(|_| id.clone(), |(_, _, original)| original);
+        match restore_item(id, trash_dir.clone()) {
+            Ok(target) => report.changed.push(target),
+            Err(e) => report.fail(&name, e),
+        }
+    }
+    report
+}
+
+/// Permanently deletes chosen items from the trash.
+#[uniffi::export]
+pub fn delete_trash_items(ids: Vec<String>, trash_dir: String) -> BatchReport {
+    let mut report = BatchReport::default();
+    for id in ids {
+        let slot = match slot_of(&trash_dir, &id) {
+            Ok(slot) => slot,
+            Err(e) => {
+                report.fail(&id, e);
+                continue;
+            }
+        };
+        let item = read_slot(&slot).map(|(item, _, _)| item);
+        match remove_any(&slot) {
+            Ok(()) => report.changed.extend(item.ok().map(|p| text(&p))),
+            Err(e) => report.fail(&id, e),
+        }
+    }
+    report
+}
+
+/// Permanently deletes everything in the trash.
+#[uniffi::export]
+pub fn empty_trash(trash_dir: String) -> Result<BatchReport, FileError> {
+    let mut report = BatchReport::default();
+    if !exists(Path::new(&trash_dir))? {
+        return Ok(report);
+    }
+    for slot in fs::read_dir(&trash_dir)? {
+        let slot = slot?;
+        if slot.file_name() == OsStr::new(".nomedia") {
+            continue;
+        }
+        let item = read_slot(&slot.path()).map(|(item, _, _)| item);
+        match remove_any(&slot.path()) {
+            Ok(()) => report.changed.extend(item.ok().map(|p| text(&p))),
+            Err(e) => report.fail(&text(&slot.path()), e),
+        }
+    }
+    Ok(report)
+}
+
+/// `path` with its parent resolved; a link at `path` itself is not followed.
+fn real_path(path: &Path) -> Option<PathBuf> {
+    Some(fs::canonicalize(path.parent()?).ok()?.join(path.file_name()?))
+}
+
+fn text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
 }
 
 fn copy_tree(source: &Path, target: &Path) -> io::Result<()> {
@@ -571,5 +942,134 @@ mod tests {
             .is_symlink());
         delete_item(t.path("d")).unwrap();
         assert_eq!(t.read("real/f"), "keep");
+    }
+
+    fn ids(t: &Temp) -> Vec<String> {
+        list_trash(t.path(".trash"))
+            .unwrap()
+            .into_iter()
+            .map(|e| e.id)
+            .collect()
+    }
+
+    #[test]
+    fn creates_folders_without_overwriting() {
+        let t = Temp::new();
+        create_folder(t.path(""), "new".into()).unwrap();
+        assert!(t.has("new"));
+        assert!(matches!(
+            create_folder(t.path(""), "new".into()),
+            Err(FileError::AlreadyExists)
+        ));
+        for bad in ["", " ", "a/b", ".."] {
+            assert!(matches!(
+                create_folder(t.path(""), bad.into()),
+                Err(FileError::InvalidName)
+            ));
+        }
+    }
+
+    #[test]
+    fn batch_asks_before_doing_anything() {
+        let t = Temp::new();
+        let sources = vec![t.file("a", "1"), t.file("b", "2")];
+        t.file("out/b", "old");
+        assert!(matches!(
+            move_items(sources.clone(), t.path("out"), ConflictPolicy::Fail),
+            Err(FileError::AlreadyExists)
+        ));
+        assert!(t.has("a") && !t.has("out/a"));
+        let report = copy_items(sources, t.path("out"), ConflictPolicy::KeepBoth).unwrap();
+        assert!(report.failures.is_empty());
+        assert_eq!(t.names("out"), ["a", "b", "b (copy)"]);
+    }
+
+    #[test]
+    fn batch_skips_failures_and_continues() {
+        let t = Temp::new();
+        let d = t.dir("d");
+        let f = t.file("f", "1");
+        let report = move_items(
+            vec![d, t.path("missing"), f],
+            t.dir("d/sub"),
+            ConflictPolicy::Fail,
+        )
+        .unwrap();
+        assert_eq!(report.failures.len(), 2);
+        assert_eq!(t.read("d/sub/f"), "1");
+    }
+
+    #[test]
+    fn batch_never_overwrites_its_own_items() {
+        let t = Temp::new();
+        let sources = vec![t.file("x/same", "x"), t.file("y/same", "y")];
+        t.file("out/same", "old");
+        move_items(sources, t.path("out"), ConflictPolicy::Overwrite).unwrap();
+        assert_eq!(t.read("out/same"), "x");
+        assert_eq!(t.read("out/same (copy)"), "y");
+
+        // Overwriting a folder that holds another chosen item is refused.
+        let sources = vec![t.file("p/dir", "new"), t.file("q/dir/inner", "keep")];
+        let report = move_items(sources, t.path("q"), ConflictPolicy::Overwrite).unwrap();
+        assert_eq!(report.failures.len(), 1);
+        assert!(t.has("p/dir"));
+    }
+
+    #[test]
+    fn deletes_several_items() {
+        let t = Temp::new();
+        let report = delete_items(vec![t.file("a", "1"), t.path("missing")]);
+        assert_eq!((report.changed.len(), report.failures.len()), (1, 1));
+        assert!(!t.has("a"));
+    }
+
+    #[test]
+    fn trash_keeps_same_names_apart_and_restores_without_overwriting() {
+        let t = Temp::new();
+        let trash = t.path(".trash");
+        trash_item(t.file("one/a.txt", "1"), trash.clone()).unwrap();
+        trash_item(t.file("two/a.txt", "2"), trash.clone()).unwrap();
+        let entries = list_trash(trash.clone()).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert!(entries.iter().all(|e| e.name == "a.txt" && e.size_bytes == 1));
+
+        fs::remove_dir(t.path("one")).unwrap();
+        t.file("two/a.txt", "new");
+        let report = restore_items(ids(&t), trash);
+        assert!(report.failures.is_empty());
+        assert_eq!(t.read("one/a.txt"), "1");
+        assert_eq!(t.read("two/a.txt"), "new");
+        assert_eq!(t.read("two/a (copy).txt"), "2");
+        assert!(ids(&t).is_empty());
+    }
+
+    #[test]
+    fn trash_handles_folders_delete_forever_and_empty() {
+        let t = Temp::new();
+        let trash = t.path(".trash");
+        t.file("d/sub/f", "abc");
+        let report = trash_items(vec![t.path("d"), t.file("g", "1")], trash.clone()).unwrap();
+        assert_eq!(report.changed.len(), 2);
+        let entries = list_trash(trash.clone()).unwrap();
+        let folder = entries.iter().find(|e| e.name == "d").unwrap();
+        assert!(folder.is_dir && folder.size_bytes == 3);
+
+        delete_trash_items(vec![folder.id.clone()], trash.clone());
+        assert_eq!(ids(&t).len(), 1);
+        empty_trash(trash).unwrap();
+        assert_eq!(t.names(".trash"), [".nomedia"]);
+    }
+
+    #[test]
+    fn trash_refuses_itself_and_bad_ids() {
+        let t = Temp::new();
+        let trash = t.path(".trash");
+        trash_item(t.file("a", "1"), trash.clone()).unwrap();
+        for path in [trash.clone(), t.path(""), t.path(".trash/.nomedia")] {
+            assert!(trash_item(path, trash.clone()).is_err());
+        }
+        let report = delete_trash_items(vec!["..".into(), "x/y".into()], trash);
+        assert_eq!(report.failures.len(), 2);
+        assert_eq!(ids(&t).len(), 1);
     }
 }

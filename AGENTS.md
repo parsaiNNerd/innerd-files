@@ -20,7 +20,8 @@ A simple, lightweight Android file manager.
   3. Cut (move)
   4. Remove (delete)
   5. Rename
-- NOT in MVP (later, only if Parsa asks): search, zip, trash/recycle bin,
+- Trash, multi-select, open files and new folder were added later at Parsa's request.
+- NOT in MVP (later, only if Parsa asks): search, zip,
   duplicate finder, cloud/FTP/SMB, root access.
 
 ## Fixed architecture decisions (do not change without asking)
@@ -130,14 +131,15 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 
 ## Current status
 
-- Date: 2026-12-24 (homepage). Repo: github.com/parsaiNNerd/innerd-files (public). Signed release APK builds in GitHub Actions; all 4 signing secrets are set. Release keystore is on Parsa's laptop (alias: filemanager).
+- Date: 2026-12-24. Repo: github.com/parsaiNNerd/innerd-files (public). Signed release APK builds in GitHub Actions; all 4 signing secrets are set. Release keystore is on Parsa's laptop (alias: filemanager).
 - Versions: Gradle 8.14.3, AGP 8.13.0, Kotlin 2.2.20, Compose BOM 2025.09.00, activity-compose 1.11.0, SDK 36, NDK 28.2.13676358, UniFFI 0.29.4, thiserror 2.0.17, JNA 5.17.0.
-- What works (confirmed by Parsa on Xiaomi 14T): browsing, rename, copy, cut, delete; GitHub Actions build.
-- Added, not yet built or tested: homepage "My Files" (Recent files, 6 category cards, internal storage bar). Kotlin has NOT been compiled: no Android SDK was available.
-- Homepage notes: `HomeScreen.kt` (UI), `MediaQueries.kt` (MediaStore, listing only; missing paths and hidden files are filtered), navigation (`Screen`) in `MainActivity.kt`. Downloads and storage use Rust `list_dir`. Icons are emoji (no icon library). GB means 1024^3 bytes. Paste is disabled on the homepage and in category lists (no destination folder).
-- Rust API: `list_dir`, `rename_item`, `delete_item`, `copy_item`, `move_item` (one item per call, `ConflictPolicy` Fail/Overwrite/KeepBoth). UI state is in `FileOps.kt`, dialogs in `FileDialogs.kt`.
-- Not implemented (only if Parsa asks): multi-select, progress percent, cancel of a running copy, foreground service (Android may stop a long copy if the app stays in the background; a `.files-temp-*` item can then be left in the destination).
-- Next step: push to GitHub, check Actions, install on the phone, test the homepage and category lists.
+- Confirmed working on Xiaomi 14T: homepage, browsing, rename/copy/cut/delete.
+- Added, not yet built or tested: multi-select, open / open with (FileProvider), new folder, trash. 21 Rust tests and binding generation pass (Rust 1.91). Kotlin has NOT been compiled: no Android SDK was available.
+- DELETE IS NOW TRASH, not permanent. Trash is `/storage/emulated/0/.FilesTrash` (`<id>/data/<name>` + `<id>/info`, plus `.nomedia`). Permanent deletion only from the Trash screen (with confirmation). No automatic expiry.
+- Code: `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
+- APK opening uses REQUEST_INSTALL_PACKAGES; Android asks once to allow installs from this app.
+- Not implemented (only if Parsa asks): search, sorting, progress percent / cancel, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
+- Next step: push to GitHub, check Actions, install on the phone, test the four features.
 
 ## Changelog
 
@@ -155,3 +157,4 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-23: Parsa installed the signed APK on his Xiaomi 14T and confirmed it works (browsing OK). Next: Parsa picks the next feature (copy / cut / remove / rename), added one step at a time via Claude ZIP.
 - 2026-12-24: Claude added Rename, Copy, Cut (move) and Delete (permanent, with confirmation). Package, label, versions and workflow unchanged. Decided by Parsa: delete is permanent (no trash), single item for now.
 - 2026-12-24: Claude added the homepage (requested by Parsa, modelled on Xiaomi My Files, no search). Rust, package, label, versions and workflow unchanged.
+- 2026-12-24: Claude added multi-select, open/open with, new folder and trash (requested by Parsa). Delete now moves to trash instead of deleting permanently. Package, label, versions and workflow unchanged.

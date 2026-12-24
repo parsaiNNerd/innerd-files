@@ -31,7 +31,7 @@ fun PasteBar(folder: String?) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "${if (clip.cut) "Move" else "Copy"}: ${clip.name}",
+                    "${if (clip.cut) "Move" else "Copy"}: ${clip.label}",
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -75,11 +75,42 @@ fun RenameDialog(entry: FileEntry, onDismiss: () -> Unit, onRename: (String) -> 
 }
 
 @Composable
-fun DeleteDialog(entry: FileEntry, onDismiss: () -> Unit, onDelete: () -> Unit) {
+fun ConfirmDialog(message: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        text = { Text("Delete ${entry.name}? This cannot be undone") },
-        confirmButton = { TextButton(onClick = onDelete) { Text("Delete") } },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    onConfirm()
+                },
+            ) { Text(action) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun NewFolderDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New folder") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                modifier = Modifier.focusRequester(focus),
+                label = { Text("Name") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onCreate(name) }),
+            )
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        confirmButton = { TextButton(onClick = { onCreate(name) }) { Text("Create") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
@@ -106,15 +137,15 @@ fun OperationDialogs() {
             title = { Text("Name already exists") },
             text = {
                 Text(
-                    "\"${FileOps.clip?.name.orEmpty()}\" is already in this folder. " +
-                        "Overwrite replaces it completely, including everything inside a folder.",
+                    "Some names are already in this folder. Overwriting replaces those " +
+                        "items completely, including everything inside a folder.",
                 )
             },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(
                         onClick = { FileOps.paste(destination, ConflictPolicy.OVERWRITE) },
-                    ) { Text("Overwrite") }
+                    ) { Text("Overwrite all") }
                     TextButton(
                         onClick = { FileOps.paste(destination, ConflictPolicy.KEEP_BOTH) },
                     ) { Text("Keep both") }

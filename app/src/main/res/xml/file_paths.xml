@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path name="internal" path="." />
+    <!-- SD cards and USB storage are mounted under /storage. -->
+    <root-path name="storage" path="storage/" />
+</paths>
