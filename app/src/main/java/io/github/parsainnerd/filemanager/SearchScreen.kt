@@ -23,7 +23,12 @@ import kotlinx.coroutines.delay
 
 private const val LIMIT = 500
 
-private data class Request(val query: String, val root: String, val sort: SortOrder)
+private data class Request(
+    val query: String,
+    val root: String,
+    val sort: SortOrder,
+    val showHidden: Boolean,
+)
 
 private data class Answer(val request: Request, val result: Result<SearchResult>)
 
@@ -49,7 +54,7 @@ fun SearchScreen(
         if (allStorage || folder == null) Environment.getExternalStorageDirectory().absolutePath
         else folder
     val sort = Prefs.sort ?: BY_NAME
-    val request = Request(query, root, sort)
+    val request = Request(query, root, sort, Prefs.showHidden)
     var answer by remember { mutableStateOf<Answer?>(null) }
     // A new request cancels this effect, so an old answer can never arrive late.
     LaunchedEffect(request, FileOps.revision, refresh) {
@@ -62,7 +67,9 @@ fun SearchScreen(
         try {
             coroutineScope {
                 val search = async(Dispatchers.IO) {
-                    runCatching { searchItems(root, query, LIMIT.toUInt(), sort, token) }
+                    runCatching { searchItems(
+                            root, query, LIMIT.toUInt(), sort, request.showHidden, token,
+                        ) }
                 }
                 try {
                     answer = Answer(request, search.await())
@@ -76,8 +83,11 @@ fun SearchScreen(
         }
     }
 
-    // Results of another folder are never shown under the new scope.
-    val shown = answer?.takeIf { it.request.root == root && query.isNotBlank() }
+    // Results of another folder or hidden setting are never shown.
+    val shown = answer?.takeIf {
+        it.request.root == root && it.request.showHidden == request.showHidden &&
+            query.isNotBlank()
+    }
     val found = shown?.result?.getOrNull()
     val entries = found?.entries.orEmpty()
     val actions = remember { FileActions() }
@@ -103,7 +113,7 @@ fun SearchScreen(
                         )
                     },
                     navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
-                    actions = { SortButton(sort) },
+                    actions = { SortButton(sort, hiddenToggle = true) },
                 )
             }
         },

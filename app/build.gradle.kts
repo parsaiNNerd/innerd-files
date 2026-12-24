@@ -7,6 +7,8 @@ val rustDir = rootProject.file("rust")
 val jniDir = layout.buildDirectory.dir("rustJniLibs").get().asFile
 val bindingsDir = layout.buildDirectory.dir("generated/uniffi").get().asFile
 val keystore: String? = System.getenv("KEYSTORE_FILE")
+// GitHub Actions passes its run number; local builds are 1.
+val buildNumber: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
 
 android {
     namespace = "io.github.parsainnerd.filemanager"
@@ -17,8 +19,8 @@ android {
         applicationId = "io.github.parsainnerd.filemanager"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = buildNumber
+        versionName = "0.1.$buildNumber"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {

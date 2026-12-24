@@ -251,14 +251,15 @@ private fun Browser(
     val media = screen.media
     val key = media?.name ?: path
     val sort = Prefs.sort ?: if (media == null) BY_NAME else NEWEST_FIRST
-    val loaded by produceState<Loaded?>(null, key, sort, refresh, FileOps.revision) {
+    val showHidden = Prefs.showHidden
+    val loaded by produceState<Loaded?>(null, key, sort, showHidden, refresh, FileOps.revision) {
         value = Loaded(
             key,
             sort,
             withContext(Dispatchers.IO) {
                 runCatching {
                     if (media != null) queryMedia(context, media, sort)
-                    else listDirSorted(path, sort)
+                    else listDirSorted(path, sort, showHidden)
                 }
             },
         )
@@ -273,8 +274,7 @@ private fun Browser(
     var creating by remember { mutableStateOf(false) }
     val current = loaded?.takeIf { it.key == key }
     val result = current?.result
-    // The trash folder has its own screen, so it is not shown among folders.
-    val entries = result?.getOrNull()?.filterNot { it.path == trashDir }
+    val entries = result?.getOrNull()
     val selection = FileOps.selection
     val canUseGrid = screen == Screen.IMAGES || screen == Screen.VIDEOS || screen == Screen.AUDIO
     val grid = canUseGrid && screen.name in Prefs.grids
@@ -309,7 +309,7 @@ private fun Browser(
                                 Text(if (grid) "☰" else "▦", fontSize = 22.sp)
                             }
                         }
-                        SortButton(sort)
+                        SortButton(sort, hiddenToggle = media == null)
                         if (media == null) {
                             IconButton(onClick = { creating = true }) {
                                 Text("+", fontSize = 26.sp)

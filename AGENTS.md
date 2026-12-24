@@ -22,6 +22,7 @@ A simple, lightweight Android file manager.
   5. Rename
 - Trash, multi-select, open files and new folder were added later at Parsa's request.
 - Search, sort and thumbnails were added at Parsa's request.
+- Auto app version, share, file details and a hidden-files toggle were added at Parsa's request.
 - NOT in MVP (later, only if Parsa asks): zip,
   duplicate finder, cloud/FTP/SMB, root access.
 
@@ -67,8 +68,9 @@ A simple, lightweight Android file manager.
 
 ## Rust API plan
 
-- `list_dir(path) -> Vec<FileEntry>` — name, path, is_dir, size_bytes,
+- `list_dir(path, show_hidden) -> Vec<FileEntry>` — name, path, is_dir, size_bytes,
   modified_unix_seconds; folders first, then files, name-sorted ignoring case.
+- `folder_info(path, token)` — recursive size and item count for Details
 - `rename(path, new_name)`
 - `delete(paths)` — recursive for folders
 - `copy(sources, dest_dir, conflict_policy, progress_callback)` — job, cancellable
@@ -135,18 +137,22 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Date: 2026-12-24. Repo: github.com/parsaiNNerd/innerd-files (public). Signed release APK builds in GitHub Actions; all 4 signing secrets are set. Release keystore is on Parsa's laptop (alias: filemanager).
 - Versions: Gradle 9.8.1, AGP 9.4.1, Kotlin 2.5.0, Compose BOM 2025.09.00, activity-compose 1.13.1, SDK 36, NDK 28.2.13676358, UniFFI 0.29.4, thiserror 2.0.17, JNA 5.17.0, JDK 17.
 - AGP 9 uses built-in Kotlin: there is no `org.jetbrains.kotlin.android` plugin; the Kotlin version is pinned by the `buildscript` classpath in the root `build.gradle.kts`; generated bindings are added through `kotlin.directories`.
-- Version update not yet built: no access to Google's Maven repository. Checked: 26 Rust tests, bindings compile with kotlinc 2.5.0, wrapper JAR checksum matches Gradle's. `jniLibs.srcDir` is deprecated in AGP 9 (warning only, left as is).
+- Parsa reports the build with search/sort/thumbnails and the new tool versions is green in GitHub Actions.
 - Confirmed by Parsa: the homepage, browsing and rename/copy/cut versions work on Xiaomi 14T.
-- Present, not reported as tested: multi-select, open / open with, new folder, trash.
-- Added now, not yet built or tested: search, sort, thumbnails, grid view. 26 Rust tests and binding generation pass (Rust 1.91). Kotlin has NOT been compiled: no Android SDK was available.
+- Present, not reported as tested on the phone: multi-select, open / open with, new folder, trash, search, sort, thumbnails, grid view.
+- Added now, not yet built or tested on the phone: auto version, share, file details, show hidden files. 31 Rust tests and binding generation pass. Kotlin was only syntax-checked with kotlinc 2.5.0 (no Android SDK or Google Maven access), so it is NOT type-checked.
+- Version: CI passes `VERSION_CODE` (run number); versionName is `0.1.<code>`, shown at the bottom of the homepage. Local builds are 1, so they cannot be installed over a newer CI build without uninstalling.
+- Share: `shareFiles` in `OpenFiles.kt`, files only; hidden in multi-select if a folder is chosen.
+- Details: `FileDetails.kt`. Folder totals come from Rust `folder_info` (includes hidden files, excludes `.FilesTrash`, does not follow links, cancellable).
+- Hidden files: `Prefs.showHidden`, default off, toggled in the sort menu of folder lists and search. Rust `list_dir`, `list_dir_sorted` and `search_items` take `show_hidden`. `.FilesTrash` is always hidden. MediaStore categories never show hidden files.
 - Sort: one remembered choice (`Prefs.kt`). Before the user picks: folders and search by name; Recent, categories and trash newest first.
-- Search: Rust `search_items(root, query, limit, sort, token)`, std threads, limit 500, skips `.FilesTrash`, includes hidden files, cancellable.
+- Search: Rust `search_items(root, query, limit, sort, token)`, std threads, limit 500, skips `.FilesTrash`, includes hidden files only when `show_hidden`, cancellable.
 - Thumbnails: `Thumbnails.kt` (memory cache only; MediaStore thumbnail when indexed, else decoded from file; audio uses embedded cover).
 - DELETE IS NOW TRASH, not permanent. Trash is `/storage/emulated/0/.FilesTrash` (`<id>/data/<name>` + `<id>/info`, plus `.nomedia`). Permanent deletion only from the Trash screen (with confirmation). No automatic expiry.
-- Code: `SearchScreen.kt`, `Prefs.kt`, `Thumbnails.kt`, `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
+- Code: `SearchScreen.kt`, `Prefs.kt`, `Thumbnails.kt`, `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `FileDetails.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
 - APK opening uses REQUEST_INSTALL_PACKAGES; Android asks once to allow installs from this app.
 - Not implemented (only if Parsa asks): progress percent / cancel of file operations, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
-- Next step: push to GitHub, check Actions, install on the phone, check that nothing changed.
+- Next step: push to GitHub, check Actions, install on the phone, test the four new features.
 
 ## Changelog
 
@@ -167,3 +173,4 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-24: Claude added multi-select, open/open with, new folder and trash (requested by Parsa). Delete now moves to trash instead of deleting permanently. Package, label, versions and workflow unchanged.
 - 2026-12-24: Claude added search, sort and thumbnails with a grid view (requested by Parsa). No new crates or Gradle dependencies; package, label, versions and workflow unchanged.
 - 2026-12-24: Version update only (versions chosen by Parsa): Gradle 8.14.3 -> 9.8.1, AGP 8.13.0 -> 9.4.1, Kotlin 2.2.20 -> 2.5.0, activity-compose 1.11.0 -> 1.13.1. Build files changed for AGP 9 built-in Kotlin; no app, Rust or workflow changes.
+- 2026-12-24: Claude added auto app version, share, file details and the hidden-files toggle (requested by Parsa). Workflow: only the `VERSION_CODE` env line added. Manifest: SEND / SEND_MULTIPLE queries. No new dependencies; package and label unchanged.

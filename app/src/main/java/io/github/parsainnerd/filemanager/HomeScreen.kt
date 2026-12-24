@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,6 +47,11 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                 Storage(stat.totalBytes - stat.availableBytes, stat.totalBytes)
             }.getOrNull()
         }
+    }
+    val context = LocalContext.current
+    val version = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            .getOrNull()
     }
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < 0.5f
@@ -149,6 +155,15 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                 Text("📱", Modifier.padding(horizontal = 8.dp), fontSize = 22.sp)
                 Spacer(Modifier.width(8.dp))
                 StorageBar(storage, Modifier.weight(1f))
+            }
+            if (version != null) {
+                Text(
+                    "Version $version",
+                    Modifier.fillMaxWidth().padding(top = 24.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }

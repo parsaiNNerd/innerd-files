@@ -164,15 +164,22 @@ fn entry_from(path: &Path, meta: &fs::Metadata) -> FileEntry {
 
 /// Folders first, then files, each sorted by name ignoring case.
 #[uniffi::export]
-pub fn list_dir(path: String) -> Result<Vec<FileEntry>, FileError> {
-    list_dir_sorted(path, DEFAULT_SORT)
+pub fn list_dir(path: String, show_hidden: bool) -> Result<Vec<FileEntry>, FileError> {
+    list_dir_sorted(path, DEFAULT_SORT, show_hidden)
 }
 
 #[uniffi::export]
-pub fn list_dir_sorted(path: String, sort: SortOrder) -> Result<Vec<FileEntry>, FileError> {
+pub fn list_dir_sorted(
+    path: String,
+    sort: SortOrder,
+    show_hidden: bool,
+) -> Result<Vec<FileEntry>, FileError> {
     let mut entries = Vec::new();
     for item in fs::read_dir(Path::new(&path))? {
         let item = item?;
+        if !is_visible(&item.file_name(), show_hidden) {
+            continue;
+        }
         let full = item.path();
         // Follow symlinks; keep broken ones. Skip items that vanished.
         let Ok(meta) = fs::metadata(&full).or_else(|_| item.metadata()) else {
@@ -182,6 +189,74 @@ pub fn list_dir_sorted(path: String, sort: SortOrder) -> Result<Vec<FileEntry>, 
     }
     sort_entries(&mut entries, sort);
     Ok(entries)
+}
+
+/// The trash folder. It never appears in lists, searches or folder totals.
+const TRASH_NAME: &str = ".FilesTrash";
+
+/// Names starting with "." are hidden; the trash folder always is.
+fn is_visible(name: &OsStr, show_hidden: bool) -> bool {
+    name != OsStr::new(TRASH_NAME)
+        && (show_hidden || !name.as_encoded_bytes().starts_with(b"."))
+}
+
+// ---- Details ----
+
+/// Totals of everything inside a folder, at any depth.
+#[derive(Debug, Default, uniffi::Record)]
+pub struct FolderInfo {
+    pub size_bytes: u64,
+    pub files: u64,
+    pub folders: u64,
+    /// Some folders could not be read, so the totals are too low.
+    pub incomplete: bool,
+}
+
+/// Counts hidden items too, as they take up space, but not the trash.
+/// Links are counted as files and never followed. A cancelled `token` stops
+/// the count early.
+#[uniffi::export]
+pub fn folder_info(path: String, token: Arc<SearchToken>) -> Result<FolderInfo, FileError> {
+    let mut info = FolderInfo::default();
+    let mut queue = Vec::new();
+    let mut next = Some(fs::read_dir(&path)?);
+    while let Some(items) = next {
+        for item in items {
+            if token.0.load(Ordering::Relaxed) {
+                return Ok(info);
+            }
+            let Ok(item) = item else {
+                info.incomplete = true;
+                continue;
+            };
+            if !is_visible(&item.file_name(), true) {
+                continue;
+            }
+            // Does not follow links.
+            let Ok(meta) = item.metadata() else {
+                info.incomplete = true;
+                continue;
+            };
+            if meta.is_dir() {
+                info.folders += 1;
+                queue.push(item.path());
+            } else {
+                info.files += 1;
+                info.size_bytes += meta.len();
+            }
+        }
+        next = None;
+        while let Some(folder) = queue.pop() {
+            match fs::read_dir(folder) {
+                Ok(items) => {
+                    next = Some(items);
+                    break;
+                }
+                Err(_) => info.incomplete = true,
+            }
+        }
+    }
+    Ok(info)
 }
 
 /// What to do when the destination already has an item with the same name.
@@ -505,13 +580,15 @@ struct Walk {
 
 /// Finds files and folders below `root` whose name contains `query`,
 /// ignoring case. Unreadable folders and the trash are skipped, and links
-/// to folders are not followed.
+/// to folders are not followed. Unless `show_hidden`, hidden items are left
+/// out and hidden folders are not entered.
 #[uniffi::export]
 pub fn search_items(
     root: String,
     query: String,
     limit: u32,
     sort: SortOrder,
+    show_hidden: bool,
     token: Arc<SearchToken>,
 ) -> Result<SearchResult, FileError> {
     let needle = query.to_lowercase();
@@ -553,7 +630,7 @@ pub fn search_items(
             }
             let Ok(kind) = item.file_type() else { continue };
             let name = item.file_name();
-            if name == OsStr::new(".FilesTrash") {
+            if !is_visible(&name, show_hidden) {
                 continue;
             }
             let path = item.path();
@@ -984,7 +1061,7 @@ mod tests {
         fs::write(dir.join("b.txt"), "12").unwrap();
         fs::write(dir.join("A.txt"), "1").unwrap();
 
-        let list = list_dir(dir.to_string_lossy().into_owned()).unwrap();
+        let list = list_dir(dir.to_string_lossy().into_owned(), false).unwrap();
         let names: Vec<_> = list.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(names, ["zeta", "A.txt", "b.txt"]);
         assert_eq!(list[2].size_bytes, 2);
@@ -993,7 +1070,7 @@ mod tests {
 
     #[test]
     fn missing_folder_is_not_found() {
-        let result = list_dir("/no/such/folder/here".into());
+        let result = list_dir("/no/such/folder/here".into(), false);
         assert!(matches!(result, Err(FileError::NotFound)));
     }
 
@@ -1342,7 +1419,7 @@ mod tests {
     }
 
     fn listed(t: &Temp, sort: SortOrder) -> Vec<String> {
-        list_dir_sorted(t.path(""), sort)
+        list_dir_sorted(t.path(""), sort, true)
             .unwrap()
             .into_iter()
             .map(|e| e.name)
@@ -1355,6 +1432,7 @@ mod tests {
             query.into(),
             limit,
             DEFAULT_SORT,
+            true,
             SearchToken::new(),
         )
         .unwrap()
@@ -1417,7 +1495,7 @@ mod tests {
 
         let token = SearchToken::new();
         token.cancel();
-        let result = search_items(t.path(""), "match".into(), 50, DEFAULT_SORT, token).unwrap();
+        let result = search_items(t.path(""), "match".into(), 50, DEFAULT_SORT, true, token).unwrap();
         assert!(result.entries.is_empty());
     }
 
@@ -1435,5 +1513,87 @@ mod tests {
         fs::set_permissions(t.path("locked"), fs::Permissions::from_mode(0o755)).unwrap();
         assert!(hits.iter().any(|e| e.path.ends_with("open/x-hit")));
         assert!(hits.len() <= 2);
+    }
+
+    fn names_of(entries: &[FileEntry]) -> Vec<&str> {
+        entries.iter().map(|e| e.name.as_str()).collect()
+    }
+
+    #[test]
+    fn hidden_items_are_listed_only_on_request_and_trash_never() {
+        let t = Temp::new();
+        t.file(".secret", "1");
+        t.file("plain", "1");
+        t.dir(".config");
+        t.dir(".FilesTrash");
+        let shown = list_dir(t.path(""), false).unwrap();
+        assert_eq!(names_of(&shown), ["plain"]);
+        let all = list_dir(t.path(""), true).unwrap();
+        assert_eq!(names_of(&all), [".config", ".secret", "plain"]);
+    }
+
+    #[test]
+    fn search_filters_hidden_items_and_folders() {
+        let t = Temp::new();
+        t.file(".hit", "1");
+        t.file(".dir/hit-inside", "1");
+        t.file("a/hit", "1");
+        t.file(".FilesTrash/1/data/hit", "1");
+        let run = |root: String, show_hidden| {
+            search_items(
+                root,
+                "hit".into(),
+                500,
+                DEFAULT_SORT,
+                show_hidden,
+                SearchToken::new(),
+            )
+            .unwrap()
+            .entries
+        };
+        assert_eq!(names_of(&run(t.path(""), false)), ["hit"]);
+        assert_eq!(
+            names_of(&run(t.path(""), true)),
+            [".hit", "hit", "hit-inside"]
+        );
+        // Searching from inside a hidden folder finds what is in it.
+        assert_eq!(names_of(&run(t.path(".dir"), false)), ["hit-inside"]);
+    }
+
+    #[test]
+    fn folder_info_totals_everything_but_the_trash() {
+        let t = Temp::new();
+        t.file("d/a", "12");
+        t.file("d/sub/deeper/b", "345");
+        t.file("d/.hidden", "6");
+        t.file("d/.FilesTrash/1/data/old", "789");
+        t.dir("d/empty");
+        let info = folder_info(t.path("d"), SearchToken::new()).unwrap();
+        assert_eq!((info.size_bytes, info.files, info.folders), (6, 3, 3));
+        assert!(!info.incomplete);
+    }
+
+    #[test]
+    fn folder_info_handles_missing_and_cancel() {
+        let t = Temp::new();
+        assert!(matches!(
+            folder_info(t.path("missing"), SearchToken::new()),
+            Err(FileError::NotFound)
+        ));
+        t.file("a", "1");
+        let token = SearchToken::new();
+        token.cancel();
+        assert_eq!(folder_info(t.path(""), token).unwrap().files, 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folder_info_does_not_follow_links() {
+        let t = Temp::new();
+        t.file("real/big", "123456");
+        t.dir("d");
+        std::os::unix::fs::symlink(t.path("real"), t.path("d/link")).unwrap();
+        let info = folder_info(t.path("d"), SearchToken::new()).unwrap();
+        assert_eq!((info.files, info.folders), (1, 0));
     }
 }

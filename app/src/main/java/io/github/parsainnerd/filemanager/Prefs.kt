@@ -26,10 +26,15 @@ object Prefs {
     var grids by mutableStateOf<Set<String>>(emptySet())
         private set
 
+    /** Whether folder lists and search show names starting with ".". */
+    var showHidden by mutableStateOf(false)
+        private set
+
     fun attach(context: Context) {
         val saved = context.applicationContext.getSharedPreferences("view", Context.MODE_PRIVATE)
         store = saved
         grids = saved.getStringSet("grids", null)?.toSet() ?: emptySet()
+        showHidden = saved.getBoolean("showHidden", false)
         val key = SortKey.values().firstOrNull { it.name == saved.getString("sortKey", null) }
         sort = key?.let {
             SortOrder(
@@ -47,6 +52,11 @@ object Prefs {
             ?.putBoolean("ascending", order.ascending)
             ?.putBoolean("foldersFirst", order.foldersFirst)
             ?.apply()
+    }
+
+    fun toggleHidden() {
+        showHidden = !showHidden
+        store?.edit()?.putBoolean("showHidden", showHidden)?.apply()
     }
 
     fun toggleGrid(name: String) {

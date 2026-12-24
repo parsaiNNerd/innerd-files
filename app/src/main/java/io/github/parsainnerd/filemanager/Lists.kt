@@ -110,6 +110,7 @@ fun ItemRow(
 class FileActions {
     var renaming by mutableStateOf<FileEntry?>(null)
     var deleting by mutableStateOf<List<FileEntry>?>(null)
+    var details by mutableStateOf<FileEntry?>(null)
 }
 
 @Composable
@@ -126,6 +127,9 @@ fun FileActionDialogs(actions: FileActions) {
             "Move to trash",
             onDismiss = { actions.deleting = null },
         ) { FileOps.trash(items) }
+    }
+    actions.details?.let { entry ->
+        DetailsDialog(entry, onDismiss = { actions.details = null })
     }
 }
 
@@ -148,11 +152,13 @@ fun FileItems(
         if (!entry.isDir) {
             menu.add("Open" to { openFile(context, entry.path) })
             menu.add("Open with" to { openFile(context, entry.path, chooser = true) })
+            menu.add("Share" to { shareFiles(context, listOf(entry.path)) })
         }
         menu.add("Copy" to { FileOps.hold(listOf(entry), cut = false) })
         menu.add("Cut" to { FileOps.hold(listOf(entry), cut = true) })
         menu.add("Rename" to { actions.renaming = entry })
         menu.add("Delete" to { actions.deleting = listOf(entry) })
+        menu.add("Details" to { actions.details = entry })
         menu.add("Select" to { FileOps.selection = setOf(entry.path) })
         return menu
     }
@@ -240,11 +246,19 @@ fun FileItems(
 /** Selection bar for files and folders. */
 @Composable
 fun FileSelectionBar(entries: List<FileEntry>, actions: FileActions) {
+    val context = LocalContext.current
     val chosen = entries.filter { FileOps.selection?.contains(it.path) == true }
+    // Folders cannot be shared, so the action is hidden if one is chosen.
+    val share: List<Pair<String, () -> Unit>> =
+        if (chosen.any { it.isDir }) {
+            emptyList()
+        } else {
+            listOf("Share" to { shareFiles(context, chosen.map { it.path }) })
+        }
     SelectionBar(
         count = chosen.size,
         onSelectAll = { FileOps.selection = entries.map { it.path }.toSet() },
-        actions = listOf(
+        actions = share + listOf(
             "Copy" to { FileOps.hold(chosen, cut = false) },
             "Cut" to { FileOps.hold(chosen, cut = true) },
             "Delete" to { actions.deleting = chosen },
@@ -276,9 +290,12 @@ fun SelectionBar(
     }
 }
 
-/** Sort button with its menu. [current] is the order in use on this screen. */
+/**
+ * Sort button with its menu. [current] is the order in use on this screen.
+ * [hiddenToggle] adds "Show hidden files", for folder lists and search.
+ */
 @Composable
-fun SortButton(current: SortOrder) {
+fun SortButton(current: SortOrder, hiddenToggle: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     fun mark(on: Boolean, label: String) = if (on) "✓ $label" else "    $label"
     Box {
@@ -313,6 +330,16 @@ fun SortButton(current: SortOrder) {
                 text = { Text(mark(current.foldersFirst, "Folders first")) },
                 onClick = { pick(current.copy(foldersFirst = !current.foldersFirst)) },
             )
+            if (hiddenToggle) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(mark(Prefs.showHidden, "Show hidden files")) },
+                    onClick = {
+                        open = false
+                        Prefs.toggleHidden()
+                    },
+                )
+            }
         }
     }
 }
