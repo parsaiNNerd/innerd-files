@@ -133,7 +133,9 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 ## Current status
 
 - Date: 2026-12-24. Repo: github.com/parsaiNNerd/innerd-files (public). Signed release APK builds in GitHub Actions; all 4 signing secrets are set. Release keystore is on Parsa's laptop (alias: filemanager).
-- Versions: Gradle 8.14.3, AGP 8.13.0, Kotlin 2.2.20, Compose BOM 2025.09.00, activity-compose 1.11.0, SDK 36, NDK 28.2.13676358, UniFFI 0.29.4, thiserror 2.0.17, JNA 5.17.0.
+- Versions: Gradle 9.8.1, AGP 9.4.1, Kotlin 2.5.0, Compose BOM 2025.09.00, activity-compose 1.13.1, SDK 36, NDK 28.2.13676358, UniFFI 0.29.4, thiserror 2.0.17, JNA 5.17.0, JDK 17.
+- AGP 9 uses built-in Kotlin: there is no `org.jetbrains.kotlin.android` plugin; the Kotlin version is pinned by the `buildscript` classpath in the root `build.gradle.kts`; generated bindings are added through `kotlin.directories`.
+- Version update not yet built: no access to Google's Maven repository. Checked: 26 Rust tests, bindings compile with kotlinc 2.5.0, wrapper JAR checksum matches Gradle's. `jniLibs.srcDir` is deprecated in AGP 9 (warning only, left as is).
 - Confirmed by Parsa: the homepage, browsing and rename/copy/cut versions work on Xiaomi 14T.
 - Present, not reported as tested: multi-select, open / open with, new folder, trash.
 - Added now, not yet built or tested: search, sort, thumbnails, grid view. 26 Rust tests and binding generation pass (Rust 1.91). Kotlin has NOT been compiled: no Android SDK was available.
@@ -144,7 +146,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Code: `SearchScreen.kt`, `Prefs.kt`, `Thumbnails.kt`, `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
 - APK opening uses REQUEST_INSTALL_PACKAGES; Android asks once to allow installs from this app.
 - Not implemented (only if Parsa asks): progress percent / cancel of file operations, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
-- Next step: push to GitHub, check Actions, install on the phone, test search, sort and thumbnails.
+- Next step: push to GitHub, check Actions, install on the phone, check that nothing changed.
 
 ## Changelog
 
@@ -164,3 +166,4 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-24: Claude added the homepage (requested by Parsa, modelled on Xiaomi My Files, no search). Rust, package, label, versions and workflow unchanged.
 - 2026-12-24: Claude added multi-select, open/open with, new folder and trash (requested by Parsa). Delete now moves to trash instead of deleting permanently. Package, label, versions and workflow unchanged.
 - 2026-12-24: Claude added search, sort and thumbnails with a grid view (requested by Parsa). No new crates or Gradle dependencies; package, label, versions and workflow unchanged.
+- 2026-12-24: Version update only (versions chosen by Parsa): Gradle 8.14.3 -> 9.8.1, AGP 8.13.0 -> 9.4.1, Kotlin 2.2.20 -> 2.5.0, activity-compose 1.11.0 -> 1.13.1. Build files changed for AGP 9 built-in Kotlin; no app, Rust or workflow changes.

@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -39,7 +38,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets["main"].jniLibs.srcDir(jniDir)
-    sourceSets["main"].java.srcDir(bindingsDir)
+    sourceSets["main"].kotlin.directories.add(bindingsDir.absolutePath)
 }
 
 kotlin { jvmToolchain(17) }
@@ -77,6 +76,6 @@ tasks.named("preBuild") { dependsOn(cargoAndroid, uniffiBindings) }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.09.00"))
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
 }
