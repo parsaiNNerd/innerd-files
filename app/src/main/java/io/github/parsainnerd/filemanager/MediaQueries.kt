@@ -5,6 +5,8 @@ import android.provider.MediaStore
 import android.system.Os
 import android.system.OsConstants
 import io.github.parsainnerd.filemanager.core.FileEntry
+import io.github.parsainnerd.filemanager.core.SortKey
+import io.github.parsainnerd.filemanager.core.SortOrder
 
 private const val RECENT_COUNT = 50
 
@@ -24,12 +26,13 @@ enum class MediaList(val title: String) {
 }
 
 /**
- * Newest first. MediaStore only supplies the paths: size and date are read
+ * In the order of [sort]; "Recent" holds the newest files whatever the order.
+ * MediaStore only supplies the paths: size and date are read
  * from the file itself, and paths that no longer exist are dropped.
  * Hidden files and files in hidden folders are left out.
  * Blocking; call off the UI thread.
  */
-fun queryMedia(context: Context, list: MediaList): List<FileEntry> {
+fun queryMedia(context: Context, list: MediaList, sort: SortOrder): List<FileEntry> {
     val type = MediaStore.Files.FileColumns.MEDIA_TYPE
     val data = MediaStore.MediaColumns.DATA
     fun ofType(value: Int) = "$type = $value"
@@ -70,6 +73,51 @@ fun queryMedia(context: Context, list: MediaList): List<FileEntry> {
             )
         }
     }
-    val sorted = found.values.sortedByDescending { it.modifiedUnixSeconds }
-    return if (list == MediaList.RECENT) sorted.take(RECENT_COUNT) else sorted
+    val files =
+        if (list == MediaList.RECENT) {
+            found.values.sortedByDescending { it.modifiedUnixSeconds }.take(RECENT_COUNT)
+        } else {
+            found.values.toList()
+        }
+    return files.sortedWith(comparator(sort))
+}
+
+/** Same order as the Rust side. These lists hold files only. */
+private fun comparator(sort: SortOrder): Comparator<FileEntry> {
+    val byName = Comparator<FileEntry> { a, b -> naturalCompare(a.name, b.name) }
+    val byKey: Comparator<FileEntry> = when (sort.key) {
+        SortKey.NAME -> byName
+        SortKey.DATE -> compareBy<FileEntry> { it.modifiedUnixSeconds }.then(byName)
+        SortKey.SIZE -> compareBy<FileEntry> { it.sizeBytes }.then(byName)
+        SortKey.TYPE ->
+            compareBy<FileEntry> { it.name.substringAfterLast('.', "").lowercase() }.then(byName)
+    }
+    return (if (sort.ascending) byKey else byKey.reversed()).thenBy { it.path }
+}
+
+/** Ignores case and compares runs of digits as numbers: "file2" < "file10". */
+private fun naturalCompare(first: String, second: String): Int {
+    val a = first.lowercase()
+    val b = second.lowercase()
+    var i = 0
+    var j = 0
+    while (i < a.length && j < b.length) {
+        if (a[i] in '0'..'9' && b[j] in '0'..'9') {
+            var endA = i
+            var endB = j
+            while (endA < a.length && a[endA] in '0'..'9') endA++
+            while (endB < b.length && b[endB] in '0'..'9') endB++
+            val x = a.substring(i, endA).trimStart('0')
+            val y = b.substring(j, endB).trimStart('0')
+            val order = if (x.length != y.length) x.length - y.length else x.compareTo(y)
+            if (order != 0) return order
+            i = endA
+            j = endB
+        } else {
+            if (a[i] != b[j]) return a[i].compareTo(b[j])
+            i++
+            j++
+        }
+    }
+    return (a.length - i) - (b.length - j)
 }

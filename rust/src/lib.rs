@@ -1,8 +1,12 @@
 use std::{
+    cmp::Ordering as Order,
     ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Condvar, Mutex,
+    },
     time::UNIX_EPOCH,
 };
 
@@ -50,9 +54,122 @@ impl From<io::Error> for FileError {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SortKey {
+    Name,
+    Date,
+    Size,
+    Type,
+}
+
+#[derive(Debug, Clone, Copy, uniffi::Record)]
+pub struct SortOrder {
+    pub key: SortKey,
+    pub ascending: bool,
+    /// Folders stay on top in both directions.
+    pub folders_first: bool,
+}
+
+const DEFAULT_SORT: SortOrder = SortOrder {
+    key: SortKey::Name,
+    ascending: true,
+    folders_first: true,
+};
+
+/// Ignores case and compares runs of digits as numbers: "file2" < "file10".
+fn natural_cmp(a: &str, b: &str) -> Order {
+    let (a, b) = (a.to_lowercase(), b.to_lowercase());
+    let (mut a, mut b) = (a.as_str(), b.as_str());
+    loop {
+        let (Some(x), Some(y)) = (a.chars().next(), b.chars().next()) else {
+            return a.len().cmp(&b.len());
+        };
+        let order = if x.is_ascii_digit() && y.is_ascii_digit() {
+            let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+            let (first, rest_a) = a.split_at(digits(a));
+            let (second, rest_b) = b.split_at(digits(b));
+            (a, b) = (rest_a, rest_b);
+            let (first, second) = (
+                first.trim_start_matches('0'),
+                second.trim_start_matches('0'),
+            );
+            first.len().cmp(&second.len()).then_with(|| first.cmp(second))
+        } else {
+            a = &a[x.len_utf8()..];
+            b = &b[y.len_utf8()..];
+            x.cmp(&y)
+        };
+        if order != Order::Equal {
+            return order;
+        }
+    }
+}
+
+fn extension(name: &str) -> String {
+    Path::new(name)
+        .extension()
+        .map_or_else(String::new, |e| e.to_string_lossy().to_lowercase())
+}
+
+/// (name, is folder, size, date)
+type SortFields<'a> = (&'a str, bool, u64, i64);
+
+fn compare(a: SortFields, b: SortFields, sort: SortOrder) -> Order {
+    if sort.folders_first && a.1 != b.1 {
+        return b.1.cmp(&a.1);
+    }
+    let by_key = match sort.key {
+        SortKey::Name => Order::Equal,
+        SortKey::Date => a.3.cmp(&b.3),
+        // A folder's own size says nothing about its content.
+        SortKey::Size => (if a.1 { 0 } else { a.2 }).cmp(&if b.1 { 0 } else { b.2 }),
+        SortKey::Type => {
+            let kind = |f: SortFields| if f.1 { String::new() } else { extension(f.0) };
+            kind(a).cmp(&kind(b))
+        }
+    };
+    let order = by_key.then_with(|| natural_cmp(a.0, b.0));
+    if sort.ascending {
+        order
+    } else {
+        order.reverse()
+    }
+}
+
+fn sort_entries(entries: &mut [FileEntry], sort: SortOrder) {
+    fn fields(e: &FileEntry) -> SortFields<'_> {
+        (&e.name, e.is_dir, e.size_bytes, e.modified_unix_seconds)
+    }
+    entries.sort_by(|a, b| {
+        compare(fields(a), fields(b), sort).then_with(|| a.path.cmp(&b.path))
+    });
+}
+
+fn entry_from(path: &Path, meta: &fs::Metadata) -> FileEntry {
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs() as i64);
+    FileEntry {
+        name: path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        path: path.to_string_lossy().into_owned(),
+        is_dir: meta.is_dir(),
+        size_bytes: meta.len(),
+        modified_unix_seconds: modified,
+    }
+}
+
 /// Folders first, then files, each sorted by name ignoring case.
 #[uniffi::export]
 pub fn list_dir(path: String) -> Result<Vec<FileEntry>, FileError> {
+    list_dir_sorted(path, DEFAULT_SORT)
+}
+
+#[uniffi::export]
+pub fn list_dir_sorted(path: String, sort: SortOrder) -> Result<Vec<FileEntry>, FileError> {
     let mut entries = Vec::new();
     for item in fs::read_dir(Path::new(&path))? {
         let item = item?;
@@ -61,20 +178,9 @@ pub fn list_dir(path: String) -> Result<Vec<FileEntry>, FileError> {
         let Ok(meta) = fs::metadata(&full).or_else(|_| item.metadata()) else {
             continue;
         };
-        let modified = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_secs() as i64);
-        entries.push(FileEntry {
-            name: item.file_name().to_string_lossy().into_owned(),
-            path: full.to_string_lossy().into_owned(),
-            is_dir: meta.is_dir(),
-            size_bytes: meta.len(),
-            modified_unix_seconds: modified,
-        });
+        entries.push(entry_from(&full, &meta));
     }
-    entries.sort_by_cached_key(|e| (!e.is_dir, e.name.to_lowercase()));
+    sort_entries(&mut entries, sort);
     Ok(entries)
 }
 
@@ -366,6 +472,126 @@ pub fn delete_items(paths: Vec<String>) -> BatchReport {
     report
 }
 
+// ---- Search ----
+
+/// Lets the caller stop a search that is no longer wanted.
+#[derive(Debug, Default, uniffi::Object)]
+pub struct SearchToken(AtomicBool);
+
+#[uniffi::export]
+impl SearchToken {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+
+    pub fn cancel(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct SearchResult {
+    pub entries: Vec<FileEntry>,
+    /// There were more matches than the limit.
+    pub truncated: bool,
+}
+
+/// Folders still to read, and how many threads are reading one now.
+struct Walk {
+    queue: Vec<PathBuf>,
+    busy: usize,
+}
+
+/// Finds files and folders below `root` whose name contains `query`,
+/// ignoring case. Unreadable folders and the trash are skipped, and links
+/// to folders are not followed.
+#[uniffi::export]
+pub fn search_items(
+    root: String,
+    query: String,
+    limit: u32,
+    sort: SortOrder,
+    token: Arc<SearchToken>,
+) -> Result<SearchResult, FileError> {
+    let needle = query.to_lowercase();
+    let limit = limit as usize;
+    fs::read_dir(&root)?;
+    if needle.is_empty() {
+        return Ok(SearchResult {
+            entries: Vec::new(),
+            truncated: false,
+        });
+    }
+    let walk = Mutex::new(Walk {
+        queue: vec![PathBuf::from(root)],
+        busy: 0,
+    });
+    let wake = Condvar::new();
+    let found = Mutex::new(Vec::new());
+    let full = AtomicBool::new(false);
+    let stopped = || full.load(Ordering::Relaxed) || token.0.load(Ordering::Relaxed);
+    let worker = || loop {
+        let folder = {
+            let mut state = walk.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                if stopped() || (state.queue.is_empty() && state.busy == 0) {
+                    wake.notify_all();
+                    return;
+                }
+                if let Some(folder) = state.queue.pop() {
+                    state.busy += 1;
+                    break folder;
+                }
+                state = wake.wait(state).unwrap_or_else(|e| e.into_inner());
+            }
+        };
+        let mut folders = Vec::new();
+        for item in fs::read_dir(folder).into_iter().flatten().flatten() {
+            if stopped() {
+                break;
+            }
+            let Ok(kind) = item.file_type() else { continue };
+            let name = item.file_name();
+            if name == OsStr::new(".FilesTrash") {
+                continue;
+            }
+            let path = item.path();
+            if kind.is_dir() {
+                folders.push(path.clone());
+            }
+            if name.to_string_lossy().to_lowercase().contains(&needle) {
+                let Ok(meta) = fs::metadata(&path).or_else(|_| item.metadata()) else {
+                    continue;
+                };
+                let mut found = found.lock().unwrap_or_else(|e| e.into_inner());
+                if found.len() < limit {
+                    found.push(entry_from(&path, &meta));
+                } else {
+                    full.store(true, Ordering::Relaxed);
+                }
+            }
+        }
+        let mut state = walk.lock().unwrap_or_else(|e| e.into_inner());
+        state.queue.append(&mut folders);
+        state.busy -= 1;
+        wake.notify_all();
+    };
+    // Waiting for storage dominates, so a few threads help even on few cores.
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 8));
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(worker);
+        }
+    });
+    let mut entries = found.into_inner().unwrap_or_else(|e| e.into_inner());
+    sort_entries(&mut entries, sort);
+    Ok(SearchResult {
+        entries,
+        truncated: full.into_inner(),
+    })
+}
+
 // ---- Trash ----
 //
 // <trash>/<id>/data/<original name>   the item itself
@@ -506,6 +732,40 @@ pub fn list_trash(trash_dir: String) -> Result<Vec<TrashEntry>, FileError> {
         b.deleted_unix_seconds
             .cmp(&a.deleted_unix_seconds)
             .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(entries)
+}
+
+/// Like `list_trash`, in the chosen order. "Date" is the deletion date.
+#[uniffi::export]
+pub fn list_trash_sorted(
+    trash_dir: String,
+    sort: SortOrder,
+) -> Result<Vec<TrashEntry>, FileError> {
+    fn fields(e: &TrashEntry) -> SortFields<'_> {
+        (&e.name, e.is_dir, e.size_bytes, e.deleted_unix_seconds)
+    }
+    let mut entries = list_trash(trash_dir)?;
+    // Folder sizes are known here, so they count when sorting by size.
+    entries.sort_by(|a, b| {
+        let order = if sort.key == SortKey::Size {
+            if sort.folders_first && a.is_dir != b.is_dir {
+                b.is_dir.cmp(&a.is_dir)
+            } else {
+                let order = a
+                    .size_bytes
+                    .cmp(&b.size_bytes)
+                    .then_with(|| natural_cmp(&a.name, &b.name));
+                if sort.ascending {
+                    order
+                } else {
+                    order.reverse()
+                }
+            }
+        } else {
+            compare(fields(a), fields(b), sort)
+        };
+        order.then_with(|| a.id.cmp(&b.id))
     });
     Ok(entries)
 }
@@ -1071,5 +1331,109 @@ mod tests {
         let report = delete_trash_items(vec!["..".into(), "x/y".into()], trash);
         assert_eq!(report.failures.len(), 2);
         assert_eq!(ids(&t).len(), 1);
+    }
+
+    fn order(key: SortKey, ascending: bool, folders_first: bool) -> SortOrder {
+        SortOrder {
+            key,
+            ascending,
+            folders_first,
+        }
+    }
+
+    fn listed(t: &Temp, sort: SortOrder) -> Vec<String> {
+        list_dir_sorted(t.path(""), sort)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect()
+    }
+
+    fn search(t: &Temp, query: &str, limit: u32) -> SearchResult {
+        search_items(
+            t.path(""),
+            query.into(),
+            limit,
+            DEFAULT_SORT,
+            SearchToken::new(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn sorts_names_naturally_and_by_other_keys() {
+        let t = Temp::new();
+        t.file("file10.a", "1");
+        t.file("File2.b", "333");
+        t.dir("zdir");
+        assert_eq!(listed(&t, DEFAULT_SORT), ["zdir", "File2.b", "file10.a"]);
+        assert_eq!(
+            listed(&t, order(SortKey::Name, false, true)),
+            ["zdir", "file10.a", "File2.b"]
+        );
+        assert_eq!(
+            listed(&t, order(SortKey::Size, false, false)),
+            ["File2.b", "file10.a", "zdir"]
+        );
+        assert_eq!(
+            listed(&t, order(SortKey::Type, true, false)),
+            ["zdir", "file10.a", "File2.b"]
+        );
+        assert_eq!(natural_cmp("a007", "a7"), Order::Equal);
+        assert_eq!(natural_cmp("a9b", "a10"), Order::Less);
+    }
+
+    #[test]
+    fn search_finds_nested_items_ignoring_case() {
+        let t = Temp::new();
+        t.file("a/b/c/Report.TXT", "1");
+        t.dir("a/reports");
+        t.file("a/other", "1");
+        let result = search(&t, "rEpOrT", 500);
+        let names: Vec<_> = result.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["reports", "Report.TXT"]);
+        assert!(!result.truncated);
+        assert!(search(&t, "", 500).entries.is_empty());
+    }
+
+    #[test]
+    fn search_skips_the_trash() {
+        let t = Temp::new();
+        t.file(".FilesTrash/1/data/secret", "1");
+        t.file("keep/secret", "1");
+        assert_eq!(search(&t, "secret", 500).entries.len(), 1);
+    }
+
+    #[test]
+    fn search_respects_limit_and_cancel() {
+        let t = Temp::new();
+        for i in 0..20 {
+            t.file(&format!("d{}/match{i}", i % 4), "1");
+        }
+        let result = search(&t, "match", 5);
+        assert_eq!(result.entries.len(), 5);
+        assert!(result.truncated);
+        assert!(!search(&t, "match", 20).truncated);
+
+        let token = SearchToken::new();
+        token.cancel();
+        let result = search_items(t.path(""), "match".into(), 50, DEFAULT_SORT, token).unwrap();
+        assert!(result.entries.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn search_skips_unreadable_folders_and_link_loops() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = Temp::new();
+        t.file("locked/x-hit", "1");
+        t.file("open/x-hit", "1");
+        std::os::unix::fs::symlink(t.path(""), t.path("open/loop")).unwrap();
+        fs::set_permissions(t.path("locked"), fs::Permissions::from_mode(0o000)).unwrap();
+        // Root can read everything, so only the other folder is certain.
+        let hits = search(&t, "x-hit", 500).entries;
+        fs::set_permissions(t.path("locked"), fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(hits.iter().any(|e| e.path.ends_with("open/x-hit")));
+        assert!(hits.len() <= 2);
     }
 }

@@ -1,11 +1,11 @@
 package io.github.parsainnerd.filemanager
 
-import android.os.Environment
 import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,8 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.parsainnerd.filemanager.core.TrashEntry
-import io.github.parsainnerd.filemanager.core.listTrash
+import io.github.parsainnerd.filemanager.core.listTrashSorted
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,9 +24,11 @@ import kotlinx.coroutines.withContext
 @Composable
 fun TrashScreen(refresh: Int, onBack: () -> Unit) {
     val context = LocalContext.current
-    val loaded by produceState<Result<List<TrashEntry>>?>(null, refresh, FileOps.revision) {
-        value = withContext(Dispatchers.IO) { runCatching { listTrash(trashDir) } }
+    val sort = Prefs.sort ?: NEWEST_FIRST
+    val loaded by produceState<Result<List<TrashEntry>>?>(null, sort, refresh, FileOps.revision) {
+        value = withContext(Dispatchers.IO) { runCatching { listTrashSorted(trashDir, sort) } }
     }
+    val listState = remember(sort) { LazyListState() }
     val entries = loaded?.getOrNull().orEmpty()
     val selection = FileOps.selection
     val chosen = entries.filter { selection?.contains(it.id) == true }.map { it.id }
@@ -49,6 +52,7 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                     title = { Text("Trash") },
                     navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
                     actions = {
+                        SortButton(sort)
                         TextButton(
                             onClick = { emptying = true },
                             enabled = entries.isNotEmpty(),
@@ -67,17 +71,21 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                     Modifier.padding(32.dp),
                 )
                 entries.isEmpty() -> Text("Trash is empty")
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
                     items(entries, key = { it.id }) { entry ->
-                        val folder = entry.originalPath.substringBeforeLast('/').replaceFirst(
-                            Environment.getExternalStorageDirectory().absolutePath,
-                            "Internal storage",
-                        )
+                        val folder = folderLabel(entry.originalPath)
                         val date = DateFormat.getDateFormat(context)
                             .format(Date(entry.deletedUnixSeconds * 1000))
                         val size = Formatter.formatShortFileSize(context, entry.sizeBytes.toLong())
                         ItemRow(
-                            isDir = entry.isDir,
+                            leading = {
+                                Thumbnail(
+                                    "$trashDir/${entry.id}/data/${entry.name}",
+                                    entry.name, entry.isDir, entry.sizeBytes.toString(),
+                                    pixels = 128, iconSize = 24.sp,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            },
                             name = entry.name,
                             detail = "From $folder\nDeleted $date, $size",
                             selected = selection?.contains(entry.id),

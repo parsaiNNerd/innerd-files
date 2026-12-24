@@ -8,8 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
-import android.text.format.DateFormat
-import android.text.format.Formatter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -17,9 +15,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,9 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.parsainnerd.filemanager.core.FileEntry
-import io.github.parsainnerd.filemanager.core.listDir
-import java.util.Date
+import io.github.parsainnerd.filemanager.core.SortOrder
+import io.github.parsainnerd.filemanager.core.listDirSorted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -46,6 +44,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FileOps.attach(applicationContext)
+        Prefs.attach(applicationContext)
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
@@ -135,10 +134,68 @@ private fun App(refresh: Int) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var path by rememberSaveable { mutableStateOf("") }
     val scrolls = remember { HashMap<String, LazyListState>() }
+    val grids = remember { HashMap<String, LazyGridState>() }
 
-    if (screen == Screen.HOME) {
-        HomeScreen(refresh) { target ->
+    // Search lies on top of the screen it was opened from.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var searchFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    var allStorage by rememberSaveable { mutableStateOf(true) }
+    // A folder opened from the results: back from it returns to them.
+    var resultFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    var originScreen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    var originPath by rememberSaveable { mutableStateOf("") }
+    var searchScroll by remember { mutableStateOf(LazyListState()) }
+
+    fun openSearch(folder: String?) {
+        originScreen = screen
+        originPath = path
+        searchFolder = folder
+        allStorage = folder == null
+        query = ""
+        resultFolder = null
+        searchScroll = LazyListState()
+        searching = true
+    }
+
+    fun closeSearch() {
+        searching = false
+        screen = originScreen
+        path = originPath
+        resultFolder = null
+    }
+
+    if (searching) {
+        BackHandler { closeSearch() }
+        SearchScreen(
+            folder = searchFolder,
+            query = query,
+            onQuery = {
+                query = it
+                searchScroll = LazyListState()
+                FileOps.selection = null
+            },
+            allStorage = allStorage,
+            onScope = {
+                allStorage = it
+                searchScroll = LazyListState()
+                FileOps.selection = null
+            },
+            listState = searchScroll,
+            refresh = refresh,
+            onBack = { closeSearch() },
+            onOpenFolder = {
+                resultFolder = it
+                path = it
+                screen = Screen.STORAGE
+                searching = false
+            },
+        )
+    } else if (screen == Screen.HOME) {
+        HomeScreen(refresh, onSearch = { openSearch(null) }) { target ->
             scrolls.clear()
+            grids.clear()
+            resultFolder = null
             path = rootOf(target)
             screen = target
         }
@@ -148,7 +205,10 @@ private fun App(refresh: Int) {
     } else {
         val inSubfolder = screen.media == null && path != rootOf(screen)
         fun back() {
-            if (inSubfolder) {
+            if (screen.media == null && path == resultFolder) {
+                resultFolder = null
+                searching = true
+            } else if (inSubfolder) {
                 path = path.substringBeforeLast('/')
             } else {
                 screen = Screen.HOME
@@ -160,14 +220,20 @@ private fun App(refresh: Int) {
             path = path,
             refresh = refresh,
             scrolls = scrolls,
+            grids = grids,
             onBack = { back() },
             onOpenFolder = { path = it },
+            onSearch = { openSearch(path) },
         )
     }
 }
 
 /** A loaded list together with what it was loaded for. */
-private data class Loaded(val key: String, val result: Result<List<FileEntry>>)
+private data class Loaded(
+    val key: String,
+    val sort: SortOrder,
+    val result: Result<List<FileEntry>>,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -176,17 +242,24 @@ private fun Browser(
     path: String,
     refresh: Int,
     scrolls: HashMap<String, LazyListState>,
+    grids: HashMap<String, LazyGridState>,
     onBack: () -> Unit,
     onOpenFolder: (String) -> Unit,
+    onSearch: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
     val media = screen.media
     val key = media?.name ?: path
-    val loaded by produceState<Loaded?>(null, key, refresh, FileOps.revision) {
+    val sort = Prefs.sort ?: if (media == null) BY_NAME else NEWEST_FIRST
+    val loaded by produceState<Loaded?>(null, key, sort, refresh, FileOps.revision) {
         value = Loaded(
             key,
+            sort,
             withContext(Dispatchers.IO) {
-                runCatching { if (media != null) queryMedia(context, media) else listDir(path) }
+                runCatching {
+                    if (media != null) queryMedia(context, media, sort)
+                    else listDirSorted(path, sort)
+                }
             },
         )
     }
@@ -196,16 +269,19 @@ private fun Browser(
         screen == Screen.DOWNLOADS -> "Downloads"
         else -> "Internal storage"
     }
-    var renaming by remember { mutableStateOf<FileEntry?>(null) }
-    var deleting by remember { mutableStateOf<List<FileEntry>?>(null) }
+    val actions = remember { FileActions() }
     var creating by remember { mutableStateOf(false) }
-    val activity = LocalContext.current
-    val result = loaded?.takeIf { it.key == key }?.result
+    val current = loaded?.takeIf { it.key == key }
+    val result = current?.result
     // The trash folder has its own screen, so it is not shown among folders.
     val entries = result?.getOrNull()?.filterNot { it.path == trashDir }
     val selection = FileOps.selection
-    val chosen = entries.orEmpty().filter { selection?.contains(it.path) == true }
-    val listState = scrolls.getOrPut(key) { LazyListState() }
+    val canUseGrid = screen == Screen.IMAGES || screen == Screen.VIDEOS || screen == Screen.AUDIO
+    val grid = canUseGrid && screen.name in Prefs.grids
+    // A new order starts at the top again.
+    val scrollKey = "$key|${current?.sort}"
+    val listState = scrolls.getOrPut(scrollKey) { LazyListState() }
+    val gridState = grids.getOrPut(scrollKey) { LazyGridState() }
     BackHandler(enabled = selection != null) { FileOps.selection = null }
     LaunchedEffect(entries, FileOps.reveal) {
         val index = entries?.indexOfFirst { it.path == FileOps.reveal } ?: -1
@@ -219,25 +295,24 @@ private fun Browser(
         bottomBar = { PasteBar(if (media == null) path else null) },
         topBar = {
             if (selection != null) {
-                SelectionBar(
-                    count = chosen.size,
-                    onSelectAll = {
-                        FileOps.selection = entries.orEmpty().map { it.path }.toSet()
-                    },
-                    actions = listOf(
-                        "Copy" to { FileOps.hold(chosen, cut = false) },
-                        "Cut" to { FileOps.hold(chosen, cut = true) },
-                        "Delete" to { deleting = chosen },
-                    ),
-                )
+                FileSelectionBar(entries.orEmpty(), actions)
             } else {
                 TopAppBar(
                     title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
                     actions = {
                         if (media == null) {
-                            TextButton(onClick = { creating = true }) {
-                                Text("+", style = MaterialTheme.typography.headlineSmall)
+                            IconButton(onClick = onSearch) { Text("🔍", fontSize = 20.sp) }
+                        }
+                        if (canUseGrid) {
+                            IconButton(onClick = { Prefs.toggleGrid(screen.name) }) {
+                                Text(if (grid) "☰" else "▦", fontSize = 22.sp)
+                            }
+                        }
+                        SortButton(sort)
+                        if (media == null) {
+                            IconButton(onClick = { creating = true }) {
+                                Text("+", fontSize = 26.sp)
                             }
                         }
                     },
@@ -254,65 +329,20 @@ private fun Browser(
                 )
                 entries.isEmpty() ->
                     Text(if (media == null) "This folder is empty" else "No files found")
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    state = listState,
-                ) {
-                    items(entries, key = { it.path }) { entry ->
-                        val date = DateFormat.getDateFormat(activity)
-                            .format(Date(entry.modifiedUnixSeconds * 1000))
-                        val open = if (entry.isDir) {
-                            emptyList<Pair<String, () -> Unit>>()
-                        } else {
-                            listOf<Pair<String, () -> Unit>>(
-                                "Open" to { openFile(activity, entry.path) },
-                                "Open with" to { openFile(activity, entry.path, chooser = true) },
-                            )
-                        }
-                        ItemRow(
-                            isDir = entry.isDir,
-                            name = entry.name,
-                            detail = if (entry.isDir) {
-                                date
-                            } else {
-                                val size = entry.sizeBytes.toLong()
-                                "${Formatter.formatShortFileSize(activity, size)}, $date"
-                            },
-                            selected = selection?.contains(entry.path),
-                            menu = open + listOf<Pair<String, () -> Unit>>(
-                                "Copy" to { FileOps.hold(listOf(entry), cut = false) },
-                                "Cut" to { FileOps.hold(listOf(entry), cut = true) },
-                                "Rename" to { renaming = entry },
-                                "Delete" to { deleting = listOf(entry) },
-                                "Select" to { FileOps.selection = setOf(entry.path) },
-                            ),
-                            onClick = {
-                                when {
-                                    selection != null -> FileOps.toggle(entry.path)
-                                    entry.isDir -> onOpenFolder(entry.path)
-                                    else -> openFile(activity, entry.path)
-                                }
-                            },
-                        )
-                    }
-                }
+                else -> FileItems(
+                    entries = entries,
+                    grid = grid,
+                    listState = listState,
+                    gridState = gridState,
+                    showFolder = false,
+                    actions = actions,
+                    onOpenFolder = onOpenFolder,
+                )
             }
         }
     }
 
-    renaming?.let { entry ->
-        RenameDialog(entry, onDismiss = { renaming = null }) { newName ->
-            renaming = null
-            FileOps.rename(entry, newName)
-        }
-    }
-    deleting?.let { items ->
-        ConfirmDialog(
-            "Move ${items.singleOrNull()?.name ?: "${items.size} items"} to trash?",
-            "Move to trash",
-            onDismiss = { deleting = null },
-        ) { FileOps.trash(items) }
-    }
+    FileActionDialogs(actions)
     if (creating) {
         NewFolderDialog(onDismiss = { creating = false }) { name ->
             creating = false

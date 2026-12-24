@@ -38,7 +38,7 @@ private val categories = listOf(
 private data class Storage(val used: Long, val total: Long)
 
 @Composable
-fun HomeScreen(refresh: Int, onOpen: (Screen) -> Unit) {
+fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
     val storage by produceState<Storage?>(null, refresh, FileOps.revision) {
         value = withContext(Dispatchers.IO) {
             runCatching {
@@ -61,7 +61,14 @@ fun HomeScreen(refresh: Int, onOpen: (Screen) -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 24.dp),
         ) {
-            Text("My Files", style = MaterialTheme.typography.headlineLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "My Files",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineLarge,
+                )
+                IconButton(onClick = onSearch) { Text("🔍", fontSize = 22.sp) }
+            }
             Spacer(Modifier.height(24.dp))
             Row(
                 Modifier

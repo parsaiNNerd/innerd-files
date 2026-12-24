@@ -21,7 +21,8 @@ A simple, lightweight Android file manager.
   4. Remove (delete)
   5. Rename
 - Trash, multi-select, open files and new folder were added later at Parsa's request.
-- NOT in MVP (later, only if Parsa asks): search, zip,
+- Search, sort and thumbnails were added at Parsa's request.
+- NOT in MVP (later, only if Parsa asks): zip,
   duplicate finder, cloud/FTP/SMB, root access.
 
 ## Fixed architecture decisions (do not change without asking)
@@ -133,13 +134,17 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 
 - Date: 2026-12-24. Repo: github.com/parsaiNNerd/innerd-files (public). Signed release APK builds in GitHub Actions; all 4 signing secrets are set. Release keystore is on Parsa's laptop (alias: filemanager).
 - Versions: Gradle 8.14.3, AGP 8.13.0, Kotlin 2.2.20, Compose BOM 2025.09.00, activity-compose 1.11.0, SDK 36, NDK 28.2.13676358, UniFFI 0.29.4, thiserror 2.0.17, JNA 5.17.0.
-- Confirmed working on Xiaomi 14T: homepage, browsing, rename/copy/cut/delete.
-- Added, not yet built or tested: multi-select, open / open with (FileProvider), new folder, trash. 21 Rust tests and binding generation pass (Rust 1.91). Kotlin has NOT been compiled: no Android SDK was available.
+- Confirmed by Parsa: the homepage, browsing and rename/copy/cut versions work on Xiaomi 14T.
+- Present, not reported as tested: multi-select, open / open with, new folder, trash.
+- Added now, not yet built or tested: search, sort, thumbnails, grid view. 26 Rust tests and binding generation pass (Rust 1.91). Kotlin has NOT been compiled: no Android SDK was available.
+- Sort: one remembered choice (`Prefs.kt`). Before the user picks: folders and search by name; Recent, categories and trash newest first.
+- Search: Rust `search_items(root, query, limit, sort, token)`, std threads, limit 500, skips `.FilesTrash`, includes hidden files, cancellable.
+- Thumbnails: `Thumbnails.kt` (memory cache only; MediaStore thumbnail when indexed, else decoded from file; audio uses embedded cover).
 - DELETE IS NOW TRASH, not permanent. Trash is `/storage/emulated/0/.FilesTrash` (`<id>/data/<name>` + `<id>/info`, plus `.nomedia`). Permanent deletion only from the Trash screen (with confirmation). No automatic expiry.
-- Code: `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
+- Code: `SearchScreen.kt`, `Prefs.kt`, `Thumbnails.kt`, `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
 - APK opening uses REQUEST_INSTALL_PACKAGES; Android asks once to allow installs from this app.
-- Not implemented (only if Parsa asks): search, sorting, progress percent / cancel, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
-- Next step: push to GitHub, check Actions, install on the phone, test the four features.
+- Not implemented (only if Parsa asks): progress percent / cancel of file operations, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
+- Next step: push to GitHub, check Actions, install on the phone, test search, sort and thumbnails.
 
 ## Changelog
 
@@ -158,3 +163,4 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-24: Claude added Rename, Copy, Cut (move) and Delete (permanent, with confirmation). Package, label, versions and workflow unchanged. Decided by Parsa: delete is permanent (no trash), single item for now.
 - 2026-12-24: Claude added the homepage (requested by Parsa, modelled on Xiaomi My Files, no search). Rust, package, label, versions and workflow unchanged.
 - 2026-12-24: Claude added multi-select, open/open with, new folder and trash (requested by Parsa). Delete now moves to trash instead of deleting permanently. Package, label, versions and workflow unchanged.
+- 2026-12-24: Claude added search, sort and thumbnails with a grid view (requested by Parsa). No new crates or Gradle dependencies; package, label, versions and workflow unchanged.
