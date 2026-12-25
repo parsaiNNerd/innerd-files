@@ -12,11 +12,18 @@ use std::{
 
 use zip::{result::ZipError, write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::{exists, temp_path, text, FileError, TRASH_NAME};
+use std::sync::Arc;
+
+use crate::{
+    content_size, exists, temp_path, text, BatchReport, CancelToken, FileError, ProgressListener,
+    Tracker, TRASH_NAME,
+};
 
 /// Files from this size on need the Zip64 format. Below 4 GiB, as data that
 /// does not compress grows a little.
 const LARGE_FILE: u64 = 0xF000_0000;
+
+const BUFFER: usize = 128 * 1024;
 
 /// "a.zip" -> "a (1).zip", "a (2).zip", ... if the name is taken. `taken`
 /// decides what counts as used.
@@ -62,12 +69,31 @@ fn zip_error(error: ZipError) -> FileError {
 
 /// Zips files and folders into the folder of the first one and returns the
 /// path of the new zip. Links are not followed and the trash is left out.
-#[uniffi::export]
 pub fn compress_items(sources: Vec<String>) -> Result<String, FileError> {
+    compress(&sources, &mut Tracker::silent())
+}
+
+/// `compress_items` with progress reports; cancelling leaves no zip.
+#[uniffi::export]
+pub fn compress_items_job(
+    sources: Vec<String>,
+    token: Arc<CancelToken>,
+    listener: Box<dyn ProgressListener>,
+) -> Result<BatchReport, FileError> {
+    let mut report = BatchReport::default();
+    match compress(&sources, &mut Tracker::new(listener.as_ref(), &token)) {
+        Ok(path) => report.changed.push(path),
+        Err(FileError::Cancelled) => report.cancelled = true,
+        Err(e) => return Err(e),
+    }
+    Ok(report)
+}
+
+fn compress(sources: &[String], tracker: &mut Tracker) -> Result<String, FileError> {
     let first = Path::new(sources.first().ok_or(FileError::NotFound)?);
     let dir = first.parent().ok_or(FileError::InvalidName)?;
     let dir = fs::canonicalize(dir)?;
-    let name = match sources.as_slice() {
+    let name = match sources {
         [_] => {
             let item = if fs::metadata(first)?.is_dir() {
                 first.file_name()
@@ -81,7 +107,12 @@ pub fn compress_items(sources: Vec<String>) -> Result<String, FileError> {
     };
 
     let temp = temp_path(&dir)?;
-    let result = write_zip(&sources, &temp).and_then(|()| {
+    tracker.total = sources
+        .iter()
+        .map(|source| content_size(Path::new(source), true))
+        .sum();
+    let result = write_zip(sources, &temp, tracker).and_then(|()| {
+        tracker.check()?;
         let target = free_path(&dir, &name, false)?;
         fs::rename(&temp, &target)?;
         Ok(text(&target))
@@ -92,7 +123,7 @@ pub fn compress_items(sources: Vec<String>) -> Result<String, FileError> {
     result
 }
 
-fn write_zip(sources: &[String], output: &Path) -> Result<(), FileError> {
+fn write_zip(sources: &[String], output: &Path, tracker: &mut Tracker) -> Result<(), FileError> {
     let file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -111,7 +142,7 @@ fn write_zip(sources: &[String], output: &Path) -> Result<(), FileError> {
         let meta = fs::symlink_metadata(&real)?;
         let entry = numbered(&name.to_string_lossy(), meta.is_dir(), |c| used.contains(c));
         used.insert(entry.clone());
-        add(&mut zip, &real, &entry, output)?;
+        add(&mut zip, &real, &entry, output, tracker)?;
     }
     if used.is_empty() {
         return Err(FileError::NotFound);
@@ -126,7 +157,9 @@ fn add(
     path: &Path,
     entry: &str,
     output: &Path,
+    tracker: &mut Tracker,
 ) -> Result<(), FileError> {
+    tracker.check()?;
     if path == output {
         return Ok(());
     }
@@ -144,12 +177,24 @@ fn add(
                 continue;
             }
             let child = format!("{entry}/{}", name.to_string_lossy());
-            add(zip, &item.path(), &child, output)?;
+            add(zip, &item.path(), &child, output, tracker)?;
         }
     } else if meta.is_file() {
         let mut input = fs::File::open(path)?;
         zip.start_file(entry, options).map_err(zip_error)?;
-        io::copy(&mut input, zip)?;
+        tracker.file(path);
+        let mut buffer = vec![0; BUFFER];
+        loop {
+            tracker.check()?;
+            let count = match input.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(count) => count,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e.into()),
+            };
+            zip.write_all(&buffer[..count])?;
+            tracker.advance(count as u64);
+        }
     }
     Ok(())
 }
@@ -179,29 +224,64 @@ fn safe_parts(name: &str) -> Result<Vec<&str>, FileError> {
 /// Extracts a zip next to itself and returns the new top-level paths. With
 /// `to_folder`, everything goes into one new folder named after the zip.
 /// Taken names get a number; nothing is overwritten.
-#[uniffi::export]
 pub fn extract_zip(path: String, to_folder: bool) -> Result<Vec<String>, FileError> {
-    let source = Path::new(&path);
+    extract(&path, to_folder, &mut Tracker::silent()).map(|report| report.changed)
+}
+
+/// `extract_zip` with progress reports. After cancelling, "extract here" keeps
+/// the top-level items that were complete; "extract to folder" keeps nothing.
+#[uniffi::export]
+pub fn extract_zip_job(
+    path: String,
+    to_folder: bool,
+    token: Arc<CancelToken>,
+    listener: Box<dyn ProgressListener>,
+) -> Result<BatchReport, FileError> {
+    extract(&path, to_folder, &mut Tracker::new(listener.as_ref(), &token))
+}
+
+fn extract(path: &str, to_folder: bool, tracker: &mut Tracker) -> Result<BatchReport, FileError> {
+    let source = Path::new(path);
     let file = fs::File::open(source)?;
     let mut archive = ZipArchive::new(file).map_err(zip_error)?;
     // Check every name before writing anything.
-    for name in archive.file_names() {
-        safe_parts(&name.map_err(zip_error)?)?;
+    let mut tops = Vec::with_capacity(archive.len());
+    let mut total = 0u64;
+    for index in 0..archive.len() {
+        let entry = archive.by_index_raw(index).map_err(zip_error)?;
+        let name = entry.name().map_err(zip_error)?;
+        tops.push(safe_parts(&name)?.first().map(|top| top.to_string()));
+        total = total.saturating_add(entry.size());
     }
+    tracker.total = total;
     let dir = source.parent().ok_or(FileError::InvalidName)?;
     let dir = fs::canonicalize(dir)?;
 
     let staging = temp_path(&dir)?;
     fs::create_dir(&staging)?;
-    let result = unpack(&mut archive, &staging).and_then(|()| {
+    let result = unpack(&mut archive, &staging, tracker).and_then(|stopped_at| {
+        let mut report = BatchReport {
+            cancelled: stopped_at.is_some(),
+            ..Default::default()
+        };
         if to_folder {
-            let name = source.file_name().ok_or(FileError::InvalidName)?;
-            let target = free_path(&dir, &folder_name(&name.to_string_lossy()), true)?;
-            fs::rename(&staging, &target)?;
-            Ok(vec![text(&target)])
+            if !report.cancelled {
+                let name = source.file_name().ok_or(FileError::InvalidName)?;
+                let target = free_path(&dir, &folder_name(&name.to_string_lossy()), true)?;
+                fs::rename(&staging, &target)?;
+                report.changed.push(text(&target));
+            }
         } else {
-            move_out(&staging, &dir)
+            // Folders that still had entries to come are incomplete.
+            for top in tops[stopped_at.unwrap_or(tops.len())..].iter().flatten() {
+                let folder = staging.join(top);
+                if folder.is_dir() {
+                    fs::remove_dir_all(folder)?;
+                }
+            }
+            report.changed = move_out(&staging, &dir)?;
         }
+        Ok(report)
     });
     // Gone already after "extract to folder".
     let _ = fs::remove_dir_all(&staging);
@@ -220,9 +300,18 @@ fn folder_name(zip_name: &str) -> String {
     }
 }
 
-fn unpack(archive: &mut ZipArchive<fs::File>, staging: &Path) -> Result<(), FileError> {
-    let mut buffer = vec![0; 128 * 1024];
+/// Returns the index of the entry at which the user cancelled, if so. A
+/// half-written file is removed.
+fn unpack(
+    archive: &mut ZipArchive<fs::File>,
+    staging: &Path,
+    tracker: &mut Tracker,
+) -> Result<Option<usize>, FileError> {
+    let mut buffer = vec![0; BUFFER];
     for index in 0..archive.len() {
+        if tracker.check().is_err() {
+            return Ok(Some(index));
+        }
         let mut entry = archive.by_index(index).map_err(zip_error)?;
         let name = entry.name().map_err(zip_error)?.into_owned();
         let is_dir = name.ends_with(['/', '\\']);
@@ -241,8 +330,14 @@ fn unpack(archive: &mut ZipArchive<fs::File>, staging: &Path) -> Result<(), File
         let mut output = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
-            .open(target)?;
+            .open(&target)?;
+        tracker.file(&target);
         loop {
+            if tracker.check().is_err() {
+                drop(output);
+                fs::remove_file(&target)?;
+                return Ok(Some(index));
+            }
             // A failed read means a damaged zip; a failed write does not.
             let count = match entry.read(&mut buffer) {
                 Ok(0) => break,
@@ -251,9 +346,10 @@ fn unpack(archive: &mut ZipArchive<fs::File>, staging: &Path) -> Result<(), File
                 Err(e) => return Err(FileError::BadZip(e.to_string())),
             };
             output.write_all(&buffer[..count])?;
+            tracker.advance(count as u64);
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Moves what was extracted from `staging` into `dir`.
@@ -272,6 +368,7 @@ fn move_out(staging: &Path, dir: &Path) -> Result<Vec<String>, FileError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::CancelAt;
 
     /// Temporary folder that is removed when the test ends.
     struct Temp(PathBuf);
@@ -409,5 +506,33 @@ mod tests {
         fs::write(&zip, bytes).unwrap();
         assert!(matches!(extract_zip(zip, false), Err(FileError::BadZip(_))));
         assert_eq!(t.names(""), ["broken.zip", "junk.zip"]);
+    }
+
+    #[test]
+    fn cancelled_compress_leaves_nothing() {
+        let t = Temp::new();
+        let sources = vec![t.file("a", "1"), t.file("big", "22")];
+        let token = CancelToken::new();
+        let listener = CancelAt("big", 1, token.clone());
+        let mut tracker = Tracker::unthrottled(&listener, &token);
+        assert!(matches!(
+            compress(&sources, &mut tracker),
+            Err(FileError::Cancelled)
+        ));
+        assert_eq!(t.names(""), ["a", "big"]);
+    }
+
+    #[test]
+    fn cancelled_extract_keeps_only_complete_items() {
+        for (to_folder, left) in [(false, vec!["a", "z.zip"]), (true, vec!["z.zip"])] {
+            let t = Temp::new();
+            let zip = t.zip("z.zip", &["a", "dir/done", "dir/big", "last"]);
+            let token = CancelToken::new();
+            let listener = CancelAt("big", 8, token.clone());
+            let mut tracker = Tracker::unthrottled(&listener, &token);
+            let report = extract(&zip, to_folder, &mut tracker).unwrap();
+            assert!(report.cancelled);
+            assert_eq!(t.names(""), left);
+        }
     }
 }

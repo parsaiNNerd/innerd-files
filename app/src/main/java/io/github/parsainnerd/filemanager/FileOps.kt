@@ -1,25 +1,29 @@
 package io.github.parsainnerd.filemanager
 
 import android.content.Context
+import android.content.Intent
 import android.media.MediaScannerConnection
 import android.os.Environment
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.parsainnerd.filemanager.core.BatchReport
+import io.github.parsainnerd.filemanager.core.CancelToken
 import io.github.parsainnerd.filemanager.core.ConflictPolicy
 import io.github.parsainnerd.filemanager.core.FileEntry
 import io.github.parsainnerd.filemanager.core.FileException
-import io.github.parsainnerd.filemanager.core.compressItems
-import io.github.parsainnerd.filemanager.core.copyItems
+import io.github.parsainnerd.filemanager.core.Progress
+import io.github.parsainnerd.filemanager.core.ProgressListener
+import io.github.parsainnerd.filemanager.core.compressItemsJob
 import io.github.parsainnerd.filemanager.core.createFolder
 import io.github.parsainnerd.filemanager.core.deleteTrashItems
 import io.github.parsainnerd.filemanager.core.emptyTrash
-import io.github.parsainnerd.filemanager.core.extractZip
-import io.github.parsainnerd.filemanager.core.moveItems
+import io.github.parsainnerd.filemanager.core.extractZipJob
 import io.github.parsainnerd.filemanager.core.renameItem
 import io.github.parsainnerd.filemanager.core.restoreItems
+import io.github.parsainnerd.filemanager.core.transferItemsJob
 import io.github.parsainnerd.filemanager.core.trashItems
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -39,6 +43,17 @@ data class Clip(val paths: List<String>, val cut: Boolean) {
 val trashDir: String
     get() = File(Environment.getExternalStorageDirectory(), ".FilesTrash").absolutePath
 
+/** Whole percent done, or null while the size is not known. */
+fun Progress.percent(): Int? =
+    if (totalBytes == 0uL) null else (doneBytes.toDouble() * 100 / totalBytes.toDouble()).toInt()
+
+/** The running operation. Only those with a [token] report progress and can be cancelled. */
+class Operation(val label: String, val token: CancelToken?) {
+    val started = SystemClock.elapsedRealtime()
+    var progress by mutableStateOf<Progress?>(null)
+    var cancelling by mutableStateOf(false)
+}
+
 /**
  * State of file operations. It lives outside the Activity so a running
  * operation, the clipboard and the selection survive screen rotation.
@@ -55,9 +70,14 @@ object FileOps {
     /** A newly created folder that the list should scroll to. */
     var reveal by mutableStateOf<String?>(null)
 
-    /** Text of the progress dialog while an operation runs, else null. */
-    var busy by mutableStateOf<String?>(null)
+    var operation by mutableStateOf<Operation?>(null)
         private set
+
+    /** A message that is not an error. */
+    var notice by mutableStateOf<String?>(null)
+
+    /** Title of the notification left by a long operation, if it took a while. */
+    var outcome: String? = null
 
     var error by mutableStateOf<String?>(null)
 
@@ -99,7 +119,7 @@ object FileOps {
             onDone = { if (entry.name != newName) forget(listOf(entry.path)) },
         ) {
             renameItem(entry.path, newName)
-            BatchReport(listOf(entry.path, newPath), emptyList())
+            finished(entry.path, newPath)
         }
     }
 
@@ -108,7 +128,7 @@ object FileOps {
         launchJob("Creating folder…", onDone = { reveal = created }) {
             val path = createFolder(parent, name)
             created = path
-            BatchReport(listOf(path), emptyList())
+            finished(path)
         }
     }
 
@@ -117,15 +137,22 @@ object FileOps {
         conflict = null
         launchJob(
             if (item.cut) "Moving…" else "Copying…",
-            // Keep the clipboard if nothing at all could be pasted.
-            onDone = { if (it.changed.isNotEmpty()) clip = null },
+            // Keep the clipboard if nothing at all could be pasted, and keep
+            // what was not moved yet after cancelling.
+            onDone = {
+                if (it.cancelled) {
+                    if (item.cut) forget(it.changed)
+                } else if (it.changed.isNotEmpty()) {
+                    clip = null
+                }
+            },
             onExists = { conflict = destination },
-        ) {
-            if (item.cut) {
-                moveItems(item.paths, destination, policy)
-            } else {
-                copyItems(item.paths, destination, policy)
-            }
+            long = true,
+        ) { running ->
+            transferItemsJob(
+                item.paths, destination, policy, item.cut,
+                running.token!!, listenerFor(running),
+            )
         }
     }
 
@@ -138,11 +165,15 @@ object FileOps {
 
     fun compress(entries: List<FileEntry>) {
         val paths = entries.map { it.path }
-        launchJob("Compressing…") { BatchReport(listOf(compressItems(paths)), emptyList()) }
+        launchJob("Compressing…", long = true) { running ->
+            compressItemsJob(paths, running.token!!, listenerFor(running))
+        }
     }
 
     fun extract(entry: FileEntry, toFolder: Boolean) =
-        launchJob("Extracting…") { BatchReport(extractZip(entry.path, toFolder), emptyList()) }
+        launchJob("Extracting…", long = true) { running ->
+            extractZipJob(entry.path, toFolder, running.token!!, listenerFor(running))
+        }
 
     fun restore(ids: List<String>) =
         launchJob("Restoring…") { restoreItems(ids, trashDir) }
@@ -163,22 +194,54 @@ object FileOps {
         clip = if (left.isEmpty()) null else held.copy(paths = left)
     }
 
+    fun cancel() {
+        val running = operation ?: return
+        val token = running.token ?: return
+        running.cancelling = true
+        token.cancel()
+    }
+
+    private fun finished(vararg changed: String) =
+        BatchReport(cancelled = false, changed = changed.toList(), failures = emptyList())
+
+    /** Called from the thread doing the work. */
+    private fun listenerFor(running: Operation) = object : ProgressListener {
+        override fun onProgress(progress: Progress) {
+            running.progress = progress
+        }
+    }
+
     private fun launchJob(
         label: String,
         onDone: (BatchReport) -> Unit = {},
         onExists: (() -> Unit)? = null,
-        work: () -> BatchReport,
+        long: Boolean = false,
+        work: (Operation) -> BatchReport,
     ) {
-        if (busy != null) return
-        busy = label
+        if (operation != null) {
+            notice = "Another operation is still running. Try again when it has finished."
+            return
+        }
+        val running = Operation(label, if (long) CancelToken() else null)
+        operation = running
+        outcome = null
         selection = null
+        if (long) startService()
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching(work) }
-            busy = null
+            val result = withContext(Dispatchers.IO) { runCatching { work(running) } }
+            var ending: String? = null
             result.fold(
                 onSuccess = { report ->
                     onDone(report)
-                    if (report.failures.isNotEmpty()) error = describe(report)
+                    val failed = if (report.failures.isEmpty()) null else describe(report)
+                    if (report.cancelled) {
+                        val kept = if (report.changed.isEmpty()) "" else " Finished items were kept."
+                        notice = "Cancelled.$kept" + if (failed == null) "" else "\n\n$failed"
+                        ending = "Cancelled"
+                    } else {
+                        error = failed
+                        ending = if (failed == null) "Done" else "Finished with errors"
+                    }
                     rescan(report.changed)
                 },
                 onFailure = {
@@ -186,10 +249,23 @@ object FileOps {
                         onExists()
                     } else {
                         error = it.message ?: "The operation failed"
+                        ending = "Failed"
                     }
                 },
             )
+            // Quick operations leave no notification behind.
+            if (long && SystemClock.elapsedRealtime() - running.started > 500) outcome = ending
+            operation = null
+            running.token?.close()
             revision++
+        }
+    }
+
+    /** Without the service the operation still runs while the app is open. */
+    private fun startService() {
+        val context = appContext ?: return
+        runCatching {
+            context.startForegroundService(Intent(context, OperationService::class.java))
         }
     }
 

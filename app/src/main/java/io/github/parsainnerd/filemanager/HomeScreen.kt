@@ -167,7 +167,6 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
             }
         }
     }
-    OperationDialogs()
 }
 
 @Composable

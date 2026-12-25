@@ -169,5 +169,4 @@ fun SearchScreen(
         }
     }
     FileActionDialogs(actions)
-    OperationDialogs()
 }

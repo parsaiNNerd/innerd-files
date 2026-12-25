@@ -1,7 +1,8 @@
 use std::{
     cmp::Ordering as Order,
     ffi::OsStr,
-    fs, io,
+    fs,
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -12,8 +13,14 @@ use std::{
 
 uniffi::setup_scaffolding!();
 
+/// Bytes copied between two looks at the cancel flag.
+const COPY_CHUNK: u64 = 4 * 1024 * 1024;
+
 mod archive;
-pub use archive::{compress_items, extract_zip};
+mod progress;
+pub use archive::{compress_items, compress_items_job, extract_zip, extract_zip_job};
+pub use progress::{CancelToken, Progress, ProgressListener};
+use progress::Tracker;
 
 #[derive(Debug, uniffi::Record)]
 pub struct FileEntry {
@@ -47,6 +54,8 @@ pub enum FileError {
     BadZip(String),
     #[error("This zip file is unsafe: it contains paths that lead outside the folder")]
     UnsafeZip,
+    #[error("Cancelled")]
+    Cancelled,
     #[error("File error: {0}")]
     Io(io::Error),
 }
@@ -316,7 +325,7 @@ pub fn delete_item(path: String) -> Result<(), FileError> {
 /// folder always creates a "name (copy)" duplicate.
 #[uniffi::export]
 pub fn copy_item(source: String, dest_dir: String, policy: ConflictPolicy) -> Result<(), FileError> {
-    transfer(Path::new(&source), Path::new(&dest_dir), policy, false, true)?;
+    transfer(Path::new(&source), Path::new(&dest_dir), policy, false, true, &mut Tracker::silent())?;
     Ok(())
 }
 
@@ -324,7 +333,7 @@ pub fn copy_item(source: String, dest_dir: String, policy: ConflictPolicy) -> Re
 /// otherwise copy and then delete the original.
 #[uniffi::export]
 pub fn move_item(source: String, dest_dir: String, policy: ConflictPolicy) -> Result<(), FileError> {
-    transfer(Path::new(&source), Path::new(&dest_dir), policy, true, true)?;
+    transfer(Path::new(&source), Path::new(&dest_dir), policy, true, true, &mut Tracker::silent())?;
     Ok(())
 }
 
@@ -337,6 +346,7 @@ fn transfer(
     policy: ConflictPolicy,
     is_move: bool,
     allow_rename: bool,
+    tracker: &mut Tracker,
 ) -> Result<PathBuf, FileError> {
     let meta = fs::symlink_metadata(source)?;
     let name = source.file_name().ok_or(FileError::InvalidName)?;
@@ -371,9 +381,10 @@ fn transfer(
     let staged = temp_path(&dest)?;
     let renamed = is_move && allow_rename && fs::rename(&real_source, &staged).is_ok();
     if !renamed {
-        if let Err(e) = copy_tree(&real_source, &staged) {
+        if let Err(e) = copy_tree(&real_source, &staged, tracker) {
+            // Nothing is there if cancelling came before the first write.
             let _ = remove_any(&staged);
-            return Err(e.into());
+            return Err(e);
         }
     }
 
@@ -447,6 +458,8 @@ pub struct BatchFailure {
 /// the others.
 #[derive(Debug, Default, uniffi::Record)]
 pub struct BatchReport {
+    /// The user stopped the operation before it was complete.
+    pub cancelled: bool,
     /// Paths that appeared or disappeared, for refreshing the media index.
     pub changed: Vec<String>,
     pub failures: Vec<BatchFailure>,
@@ -464,22 +477,65 @@ impl BatchReport {
     }
 }
 
-#[uniffi::export]
 pub fn copy_items(
     sources: Vec<String>,
     dest_dir: String,
     policy: ConflictPolicy,
 ) -> Result<BatchReport, FileError> {
-    transfer_all(&sources, Path::new(&dest_dir), policy, false)
+    let mut tracker = Tracker::silent();
+    transfer_all(&sources, Path::new(&dest_dir), policy, false, &mut tracker)
 }
 
-#[uniffi::export]
 pub fn move_items(
     sources: Vec<String>,
     dest_dir: String,
     policy: ConflictPolicy,
 ) -> Result<BatchReport, FileError> {
-    transfer_all(&sources, Path::new(&dest_dir), policy, true)
+    let mut tracker = Tracker::silent();
+    transfer_all(&sources, Path::new(&dest_dir), policy, true, &mut tracker)
+}
+
+/// Copies or moves with progress reports; `token` stops it. Items finished
+/// before cancelling stay, the unfinished one leaves nothing behind.
+#[uniffi::export]
+pub fn transfer_items_job(
+    sources: Vec<String>,
+    dest_dir: String,
+    policy: ConflictPolicy,
+    is_move: bool,
+    token: Arc<CancelToken>,
+    listener: Box<dyn ProgressListener>,
+) -> Result<BatchReport, FileError> {
+    let mut tracker = Tracker::new(listener.as_ref(), &token);
+    transfer_all(&sources, Path::new(&dest_dir), policy, is_move, &mut tracker)
+}
+
+/// Bytes of file content at `path`, links not followed.
+fn content_size(path: &Path, skip_trash: bool) -> u64 {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => fs::read_dir(path)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|item| !(skip_trash && item.file_name() == TRASH_NAME))
+            .map(|item| content_size(&item.path(), skip_trash))
+            .sum(),
+        Ok(meta) if meta.is_file() => meta.len(),
+        _ => 0,
+    }
+}
+
+/// A move within one storage is a rename and copies nothing.
+fn needs_copy(source: &Path, dest: &Path, is_move: bool) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (true, Ok(a), Ok(b)) = (is_move, fs::symlink_metadata(source), fs::metadata(dest)) {
+            return a.dev() != b.dev();
+        }
+    }
+    let _ = (source, dest, is_move);
+    true
 }
 
 /// With `ConflictPolicy::Fail`, returns `AlreadyExists` before touching
@@ -489,6 +545,7 @@ fn transfer_all(
     dest_dir: &Path,
     policy: ConflictPolicy,
     is_move: bool,
+    tracker: &mut Tracker,
 ) -> Result<BatchReport, FileError> {
     let dest = fs::canonicalize(dest_dir)?;
     if policy == ConflictPolicy::Fail {
@@ -507,10 +564,21 @@ fn transfer_all(
         }
     }
 
+    tracker.total = sources
+        .iter()
+        .map(Path::new)
+        .filter(|source| needs_copy(source, &dest, is_move))
+        .map(|source| content_size(source, false))
+        .sum();
+
     let mut report = BatchReport::default();
     // Targets written by this batch must never be overwritten by it.
     let mut written: Vec<PathBuf> = Vec::new();
     for (index, path) in sources.iter().enumerate() {
+        if tracker.check().is_err() {
+            report.cancelled = true;
+            break;
+        }
         let source = Path::new(path);
         let target = source.file_name().map(|name| dest.join(name));
         let mut policy = policy;
@@ -527,13 +595,17 @@ fn transfer_all(
                 continue;
             }
         }
-        match transfer(source, &dest, policy, is_move, true) {
+        match transfer(source, &dest, policy, is_move, true, tracker) {
             Ok(target) => {
                 if is_move {
                     report.changed.push(path.clone());
                 }
                 report.changed.push(text(&target));
                 written.push(target);
+            }
+            Err(FileError::Cancelled) => {
+                report.cancelled = true;
+                break;
             }
             Err(e) => report.fail(path, e),
         }
@@ -742,7 +814,7 @@ fn trash_one(source: &Path, trash: &Path) -> Result<(), FileError> {
             )
         })
         .map_err(FileError::from)
-        .and_then(|()| transfer(source, &data, ConflictPolicy::Fail, true, true));
+        .and_then(|()| transfer(source, &data, ConflictPolicy::Fail, true, true, &mut Tracker::silent()));
     match result {
         Ok(_) => Ok(()),
         Err(e) => {
@@ -875,7 +947,7 @@ pub fn restore_item(id: String, trash_dir: String) -> Result<String, FileError> 
     let parent = Path::new(&original).parent().ok_or(FileError::InvalidName)?;
     fs::create_dir_all(parent)?;
     // The slot is inside another folder than `parent`, so this is a real move.
-    let target = transfer(&item, parent, ConflictPolicy::KeepBoth, true, true)?;
+    let target = transfer(&item, parent, ConflictPolicy::KeepBoth, true, true, &mut Tracker::silent())?;
     // The item is safely back; a leftover empty slot is not an error.
     let _ = fs::remove_dir_all(&slot);
     Ok(text(&target))
@@ -947,23 +1019,32 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn copy_tree(source: &Path, target: &Path) -> io::Result<()> {
+fn copy_tree(source: &Path, target: &Path, tracker: &mut Tracker) -> Result<(), FileError> {
+    tracker.check()?;
     let meta = fs::symlink_metadata(source)?;
     if meta.is_dir() {
         fs::create_dir(target)?;
         for item in fs::read_dir(source)? {
             let item = item?;
-            copy_tree(&item.path(), &target.join(item.file_name()))?;
+            copy_tree(&item.path(), &target.join(item.file_name()), tracker)?;
         }
     } else if meta.is_file() {
+        tracker.file(source);
         let mut input = fs::File::open(source)?;
         let mut output = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(target)?;
-        // Uses copy_file_range on Linux/Android. Unlike fs::copy it does not
-        // set permissions, which shared storage can refuse.
-        io::copy(&mut input, &mut output)?;
+        loop {
+            tracker.check()?;
+            // Uses copy_file_range on Linux/Android. Unlike fs::copy it does
+            // not set permissions, which shared storage can refuse.
+            let copied = io::copy(&mut Read::take(&mut input, COPY_CHUNK), &mut output)?;
+            if copied == 0 {
+                break;
+            }
+            tracker.advance(copied);
+        }
         // Keeping the date is nice to have; some storage does not allow it.
         if let Ok(time) = meta.modified() {
             let _ = output.set_modified(time);
@@ -974,7 +1055,8 @@ fn copy_tree(source: &Path, target: &Path) -> io::Result<()> {
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "special files cannot be copied",
-        ));
+        )
+        .into());
     }
     Ok(())
 }
@@ -1058,7 +1140,7 @@ fn temp_path(dir: &Path) -> io::Result<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -1253,6 +1335,7 @@ mod tests {
                 ConflictPolicy::Overwrite,
                 true,
                 allow_rename,
+                &mut Tracker::silent(),
             )
             .unwrap();
             assert!(!t.has("d"));
@@ -1602,5 +1685,62 @@ mod tests {
         std::os::unix::fs::symlink(t.path("real"), t.path("d/link")).unwrap();
         let info = folder_info(t.path("d"), SearchToken::new()).unwrap();
         assert_eq!((info.files, info.folders), (1, 0));
+    }
+
+    /// Cancels once more than `.1` bytes are done while on the file `.0`.
+    pub(crate) struct CancelAt(pub &'static str, pub u64, pub Arc<CancelToken>);
+
+    impl ProgressListener for CancelAt {
+        fn on_progress(&self, progress: Progress) {
+            if progress.current == self.0 && progress.done_bytes > self.1 {
+                self.2.cancel();
+            }
+        }
+    }
+
+    #[test]
+    fn cancelled_copy_keeps_finished_items_and_no_partial_file() {
+        for is_move in [false, true] {
+            let t = Temp::new();
+            let sources = vec![t.file("a", "1"), t.file("d/big", "22"), t.file("c", "3")];
+            let folder = t.path("d");
+            let out = t.dir("out");
+            let token = CancelToken::new();
+            let listener = CancelAt("big", 1, token.clone());
+            let mut tracker = Tracker::unthrottled(&listener, &token);
+            tracker.total = 4;
+            // A move across storages copies; renaming is switched off here.
+            let dest = fs::canonicalize(&out).unwrap();
+            transfer(Path::new(&sources[0]), &dest, ConflictPolicy::Fail, is_move, false, &mut tracker)
+                .unwrap();
+            assert!(matches!(
+                transfer(Path::new(&folder), &dest, ConflictPolicy::Fail, is_move, false, &mut tracker),
+                Err(FileError::Cancelled)
+            ));
+            assert_eq!(t.names("out"), ["a"]);
+            assert_eq!(t.read("d/big"), "22");
+        }
+    }
+
+    #[test]
+    fn cancelled_batch_stops_and_keeps_the_overwritten_item() {
+        let t = Temp::new();
+        let sources = vec![t.file("a", "1"), t.file("big", "new"), t.file("c", "3")];
+        t.file("out/big", "old");
+        let token = CancelToken::new();
+        let listener = CancelAt("big", 1, token.clone());
+        let mut tracker = Tracker::unthrottled(&listener, &token);
+        let out = t.path("out");
+        let report = transfer_all(
+            &sources,
+            Path::new(&out),
+            ConflictPolicy::Overwrite,
+            false,
+            &mut tracker,
+        )
+        .unwrap();
+        assert!(report.cancelled && report.failures.is_empty());
+        assert_eq!(t.names("out"), ["a", "big"]);
+        assert_eq!(t.read("out/big"), "old");
     }
 }

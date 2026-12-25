@@ -119,5 +119,4 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
             onDismiss = { emptying = false },
         ) { FileOps.emptyAll() }
     }
-    OperationDialogs()
 }

@@ -41,6 +41,10 @@ class MainActivity : ComponentActivity() {
             granted = hasAccess()
         }
 
+    // If denied, operations still run and show their progress in the app.
+    private val askNotifications =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FileOps.attach(applicationContext)
@@ -59,6 +63,17 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     if (granted) {
                         App(resumes)
+                        // Here, so it shows on every screen.
+                        OperationDialogs()
+                        val long = FileOps.operation?.token != null
+                        LaunchedEffect(long) {
+                            if (long && Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                                PackageManager.PERMISSION_GRANTED
+                            ) {
+                                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
                     } else {
                         Column(
                             Modifier.fillMaxSize().padding(32.dp),
@@ -349,5 +364,4 @@ private fun Browser(
             FileOps.newFolder(path, name)
         }
     }
-    OperationDialogs()
 }

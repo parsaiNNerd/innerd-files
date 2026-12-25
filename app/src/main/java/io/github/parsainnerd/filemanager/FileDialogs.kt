@@ -1,5 +1,9 @@
 package io.github.parsainnerd.filemanager
 
+import android.os.SystemClock
+import android.text.format.Formatter
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -118,17 +122,12 @@ fun NewFolderDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
 /** Progress, name conflict and error dialogs. */
 @Composable
 fun OperationDialogs() {
-    FileOps.busy?.let { label ->
+    FileOps.operation?.let { ProgressDialog(it) }
+    FileOps.notice?.let { message ->
         AlertDialog(
-            onDismissRequest = {},
-            confirmButton = {},
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.width(16.dp))
-                    Text(label)
-                }
-            },
+            onDismissRequest = { FileOps.notice = null },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { FileOps.notice = null }) { Text("OK") } },
         )
     }
     FileOps.conflict?.let { destination ->
@@ -162,4 +161,51 @@ fun OperationDialogs() {
             confirmButton = { TextButton(onClick = { FileOps.error = null }) { Text("OK") } },
         )
     }
+}
+
+/** Appears only if the operation takes more than half a second. */
+@Composable
+private fun ProgressDialog(operation: Operation) {
+    var visible by remember(operation) { mutableStateOf(false) }
+    LaunchedEffect(operation) {
+        delay(500 - (SystemClock.elapsedRealtime() - operation.started))
+        visible = true
+    }
+    if (!visible) return
+
+    val progress = operation.progress
+    val percent = progress?.percent()
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(if (operation.cancelling) "Cancelling…" else operation.label) },
+        text = {
+            if (operation.token == null) {
+                CircularProgressIndicator()
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    if (progress == null || percent == null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { percent / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        val done = Formatter.formatShortFileSize(context, progress.doneBytes.toLong())
+                        val total = Formatter.formatShortFileSize(context, progress.totalBytes.toLong())
+                        Text("$percent% · $done of $total")
+                        Text(progress.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (operation.token != null) {
+                TextButton(onClick = FileOps::cancel, enabled = !operation.cancelling) {
+                    Text("Cancel")
+                }
+            }
+        },
+    )
 }
