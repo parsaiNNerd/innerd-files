@@ -156,6 +156,11 @@ fun FileItems(
         }
         menu.add("Copy" to { FileOps.hold(listOf(entry), cut = false) })
         menu.add("Cut" to { FileOps.hold(listOf(entry), cut = true) })
+        menu.add("Compress" to { FileOps.compress(listOf(entry)) })
+        if (!entry.isDir && entry.name.endsWith(".zip", ignoreCase = true)) {
+            menu.add("Extract here" to { FileOps.extract(entry, toFolder = false) })
+            menu.add("Extract to folder" to { FileOps.extract(entry, toFolder = true) })
+        }
         menu.add("Rename" to { actions.renaming = entry })
         menu.add("Delete" to { actions.deleting = listOf(entry) })
         menu.add("Details" to { actions.details = entry })
@@ -261,6 +266,7 @@ fun FileSelectionBar(entries: List<FileEntry>, actions: FileActions) {
         actions = share + listOf(
             "Copy" to { FileOps.hold(chosen, cut = false) },
             "Cut" to { FileOps.hold(chosen, cut = true) },
+            "Compress" to { FileOps.compress(chosen) },
             "Delete" to { actions.deleting = chosen },
         ),
     )

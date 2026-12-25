@@ -11,10 +11,12 @@ import io.github.parsainnerd.filemanager.core.BatchReport
 import io.github.parsainnerd.filemanager.core.ConflictPolicy
 import io.github.parsainnerd.filemanager.core.FileEntry
 import io.github.parsainnerd.filemanager.core.FileException
+import io.github.parsainnerd.filemanager.core.compressItems
 import io.github.parsainnerd.filemanager.core.copyItems
 import io.github.parsainnerd.filemanager.core.createFolder
 import io.github.parsainnerd.filemanager.core.deleteTrashItems
 import io.github.parsainnerd.filemanager.core.emptyTrash
+import io.github.parsainnerd.filemanager.core.extractZip
 import io.github.parsainnerd.filemanager.core.moveItems
 import io.github.parsainnerd.filemanager.core.renameItem
 import io.github.parsainnerd.filemanager.core.restoreItems
@@ -133,6 +135,14 @@ object FileOps {
             trashItems(paths, trashDir)
         }
     }
+
+    fun compress(entries: List<FileEntry>) {
+        val paths = entries.map { it.path }
+        launchJob("Compressing…") { BatchReport(listOf(compressItems(paths)), emptyList()) }
+    }
+
+    fun extract(entry: FileEntry, toFolder: Boolean) =
+        launchJob("Extracting…") { BatchReport(extractZip(entry.path, toFolder), emptyList()) }
 
     fun restore(ids: List<String>) =
         launchJob("Restoring…") { restoreItems(ids, trashDir) }

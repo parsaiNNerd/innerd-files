@@ -23,7 +23,8 @@ A simple, lightweight Android file manager.
 - Trash, multi-select, open files and new folder were added later at Parsa's request.
 - Search, sort and thumbnails were added at Parsa's request.
 - Auto app version, share, file details and a hidden-files toggle were added at Parsa's request.
-- NOT in MVP (later, only if Parsa asks): zip,
+- Zip/unzip and GitHub Releases were added at Parsa's request.
+- NOT in MVP (later, only if Parsa asks):
   duplicate finder, cloud/FTP/SMB, root access.
 
 ## Fixed architecture decisions (do not change without asking)
@@ -134,13 +135,16 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 
 ## Current status
 
-- Date: 2026-12-24. Repo: github.com/parsaiNNerd/innerd-files (public). Signed release APK builds in GitHub Actions; all 4 signing secrets are set. Release keystore is on Parsa's laptop (alias: filemanager).
-- Versions: Gradle 9.8.1, AGP 9.4.1, Kotlin 2.5.0, Compose BOM 2025.09.00, activity-compose 1.13.1, SDK 36, NDK 28.2.13676358, UniFFI 0.29.4, thiserror 2.0.17, JNA 5.17.0, JDK 17.
+- Date: 2026-12-25. Repo: github.com/parsaiNNerd/innerd-files (public). Signed release APK builds in GitHub Actions; all 4 signing secrets are set. Release keystore is on Parsa's laptop (alias: filemanager).
+- Versions: Gradle 9.8.1, AGP 9.4.1, Kotlin 2.5.0, Compose BOM 2025.09.00, activity-compose 1.13.1, SDK 36, NDK 28.2.13676358, UniFFI 0.29.4, thiserror 2.0.17, zip 9.10.1 (only `deflate-flate2-zlib-rs`; needs Rust 1.89+), JNA 5.17.0, JDK 17.
 - AGP 9 uses built-in Kotlin: there is no `org.jetbrains.kotlin.android` plugin; the Kotlin version is pinned by the `buildscript` classpath in the root `build.gradle.kts`; generated bindings are added through `kotlin.directories`.
 - Parsa reports the build with search/sort/thumbnails and the new tool versions is green in GitHub Actions.
 - Confirmed by Parsa: the homepage, browsing and rename/copy/cut versions work on Xiaomi 14T.
 - Present, not reported as tested on the phone: multi-select, open / open with, new folder, trash, search, sort, thumbnails, grid view.
 - Added now, not yet built or tested on the phone: auto version, share, file details, show hidden files. 31 Rust tests and binding generation pass. Kotlin was only syntax-checked with kotlinc 2.5.0 (no Android SDK or Google Maven access), so it is NOT type-checked.
+- Added now, not yet built in CI or tested on the phone: zip/unzip and GitHub Release. 36 Rust tests and binding generation pass, and `cargo check` for aarch64-linux-android passes. Kotlin was NOT compiled; the workflow step was not run.
+- Zip: `rust/src/archive.rs` (`compress_items`, `extract_zip`). Zips are made next to the first item (`<name>.zip` or `archive.zip`, then ` (1)`). Links and `.FilesTrash` are skipped, hidden files included. Extraction goes through a temporary folder, so an unsafe or damaged zip leaves nothing; taken names get ` (1)`. Password zips and methods other than stored/deflate give an error. File dates are not kept in zips. No percent or cancel.
+- Release: on push to main the workflow publishes tag and title `v0.1.<run number>` with the signed APK; a re-run replaces the asset. Without signing secrets no release is made. The repo is public, so releases are public.
 - Version: CI passes `VERSION_CODE` (run number); versionName is `0.1.<code>`, shown at the bottom of the homepage. Local builds are 1, so they cannot be installed over a newer CI build without uninstalling.
 - Share: `shareFiles` in `OpenFiles.kt`, files only; hidden in multi-select if a folder is chosen.
 - Details: `FileDetails.kt`. Folder totals come from Rust `folder_info` (includes hidden files, excludes `.FilesTrash`, does not follow links, cancellable).
@@ -152,7 +156,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Code: `SearchScreen.kt`, `Prefs.kt`, `Thumbnails.kt`, `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `FileDetails.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
 - APK opening uses REQUEST_INSTALL_PACKAGES; Android asks once to allow installs from this app.
 - Not implemented (only if Parsa asks): progress percent / cancel of file operations, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
-- Next step: push to GitHub, check Actions, install on the phone, test the four new features.
+- Next step: push to GitHub, check Actions and the Releases page, install on the phone, test Compress, Extract here and Extract to folder.
 
 ## Changelog
 
@@ -174,3 +178,4 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-24: Claude added search, sort and thumbnails with a grid view (requested by Parsa). No new crates or Gradle dependencies; package, label, versions and workflow unchanged.
 - 2026-12-24: Version update only (versions chosen by Parsa): Gradle 8.14.3 -> 9.8.1, AGP 8.13.0 -> 9.4.1, Kotlin 2.2.20 -> 2.5.0, activity-compose 1.11.0 -> 1.13.1. Build files changed for AGP 9 built-in Kotlin; no app, Rust or workflow changes.
 - 2026-12-24: Claude added auto app version, share, file details and the hidden-files toggle (requested by Parsa). Workflow: only the `VERSION_CODE` env line added. Manifest: SEND / SEND_MULTIPLE queries. No new dependencies; package and label unchanged.
+- 2026-12-25: Claude added zip/unzip (Rust, `zip` crate) and GitHub Releases with the signed APK (requested by Parsa). Workflow: `contents: write` and the release step only. Package and label unchanged.

@@ -12,6 +12,9 @@ use std::{
 
 uniffi::setup_scaffolding!();
 
+mod archive;
+pub use archive::{compress_items, extract_zip};
+
 #[derive(Debug, uniffi::Record)]
 pub struct FileEntry {
     pub name: String,
@@ -40,6 +43,10 @@ pub enum FileError {
     ReplacesSource,
     #[error("This is the trash folder or something inside it")]
     IsTrash,
+    #[error("Cannot read this zip file. It may be damaged or unsupported ({0})")]
+    BadZip(String),
+    #[error("This zip file is unsafe: it contains paths that lead outside the folder")]
+    UnsafeZip,
     #[error("File error: {0}")]
     Io(io::Error),
 }

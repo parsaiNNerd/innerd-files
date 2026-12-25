@@ -17,7 +17,7 @@ on:
   workflow_dispatch: # manual "Run workflow" button in the Actions tab
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -105,3 +105,22 @@ jobs:
             app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      # Only for pushes to main. A re-run replaces the APK of the same release.
+      - name: Create GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/*.apk)
+          if [ -z "$KEYSTORE_FILE" ] || [ ${#apks[@]} -eq 0 ]; then
+            echo "::warning::No signed release APK, so no GitHub Release was made"
+            exit 0
+          fi
+          tag="v0.1.${GITHUB_RUN_NUMBER}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "${apks[@]}" --clobber
+          else
+            gh release create "$tag" "${apks[@]}" --title "$tag" --target "$GITHUB_SHA" --notes "Signed APK for Android (arm64)."
+          fi
