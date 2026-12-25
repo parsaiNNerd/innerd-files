@@ -148,6 +148,9 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Added now, not yet built in CI or tested on the phone: progress + cancel and the foreground service. 40 Rust tests and binding generation pass, and `cargo check` for aarch64-linux-android passes. Kotlin was NOT compiled.
 - Progress: `rust/src/progress.rs` (`ProgressListener`, `CancelToken`, at most 4 reports a second). Kotlin calls `transfer_items_job`, `compress_items_job`, `extract_zip_job`. Cancel keeps finished top-level items; a half-copied folder is removed whole; "extract to folder" and compress keep nothing. Same-storage moves are renames and report nothing.
 - Background: `OperationService.kt` (dataSync, partial wake lock, notification with Cancel); the work runs in `FileOps`. One operation at a time. Dialogs are drawn once, in `MainActivity`, after 500 ms. Trash/restore/delete have no progress or service.
+- Added now, not yet built in CI or tested on the phone: app icon and theme choice. No Rust changes. Kotlin and resources were NOT compiled by Android tools.
+- Icon: adaptive vector icon (`drawable/ic_launcher_*.xml`, `mipmap-anydpi-v26/`), blue #1565C0, white folder with "iN", monochrome layer. No PNGs.
+- Theme: homepage row "Theme: System / Light / Dark" (`Prefs.theme`), colors in `Theme.kt` (dynamic on Android 12+, black background in dark). Android 12+ also sets the app night mode. The activity handles `uiMode` itself.
 - Version: CI passes `VERSION_CODE` (run number); versionName is `0.1.<code>`, shown at the bottom of the homepage. Local builds are 1, so they cannot be installed over a newer CI build without uninstalling.
 - Share: `shareFiles` in `OpenFiles.kt`, files only; hidden in multi-select if a folder is chosen.
 - Details: `FileDetails.kt`. Folder totals come from Rust `folder_info` (includes hidden files, excludes `.FilesTrash`, does not follow links, cancellable).
@@ -159,7 +162,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Code: `SearchScreen.kt`, `Prefs.kt`, `Thumbnails.kt`, `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `FileDetails.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
 - APK opening uses REQUEST_INSTALL_PACKAGES; Android asks once to allow installs from this app.
 - Not implemented (only if Parsa asks): progress percent / cancel of file operations, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
-- Next step: push to GitHub, check Actions and the Releases page, install on the phone, test progress and Cancel on a large copy/compress/extract, leave the app and turn the screen off during one, and check the notification.
+- Next step: push to GitHub, check Actions, install on the phone, check the icon (also themed icons) and every screen in Light and Dark.
 
 ## Changelog
 
@@ -183,3 +186,4 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-24: Claude added auto app version, share, file details and the hidden-files toggle (requested by Parsa). Workflow: only the `VERSION_CODE` env line added. Manifest: SEND / SEND_MULTIPLE queries. No new dependencies; package and label unchanged.
 - 2026-12-25: Claude added zip/unzip (Rust, `zip` crate) and GitHub Releases with the signed APK (requested by Parsa). Workflow: `contents: write` and the release step only. Package and label unchanged.
 - 2026-12-26: Claude added progress %, Cancel and a foreground service for copy, cut, compress and extract (requested by Parsa). Workflow unchanged.
+- 2026-12-26: Claude added the adaptive app icon and the System/Light/Dark theme choice (requested by Parsa). Workflow unchanged; package and label unchanged.
