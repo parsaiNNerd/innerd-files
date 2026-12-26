@@ -294,17 +294,57 @@ private fun Browser(
     val key = media?.name ?: path
     val sort = Prefs.sort ?: if (media == null) BY_NAME else NEWEST_FIRST
     val showHidden = Prefs.showHidden
-    val loaded by produceState<Loaded?>(null, key, sort, showHidden, refresh, FileOps.revision) {
-        value = Loaded(
-            key,
-            sort,
-            withContext(Dispatchers.IO) {
-                runCatching {
+    // Categories show their last result at once, then reload.
+    val cacheName = media?.name
+        ?: Screen.DOWNLOADS.name.takeIf { screen == Screen.DOWNLOADS && path == rootOf(screen) }
+    // Media lists never hold hidden files, whatever the setting.
+    val cacheHidden = media == null && showHidden
+
+    /** A cached list in the order in use; null if it cannot be put in it. */
+    fun usable(saved: ListCache.Saved?): Loaded? {
+        if (saved == null) return null
+        val list = when {
+            saved.sort == sort -> saved.entries
+            media != null -> saved.entries.sortedWith(comparator(sort))
+            else -> return null
+        }
+        return Loaded(key, sort, Result.success(list))
+    }
+
+    val first = remember { cacheName?.let { usable(ListCache.recall(it, cacheHidden)) } }
+    val loaded by produceState(first, key, sort, showHidden, refresh, FileOps.revision) {
+        if (cacheName != null && value?.key != key) {
+            val saved = withContext(Dispatchers.IO) {
+                ListCache.read(context, cacheName, cacheHidden)
+            }
+            usable(saved)?.let { value = it }
+        }
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val list =
                     if (media != null) queryMedia(context, media, sort)
                     else listDirSorted(path, sort, showHidden)
+                if (cacheName != null) {
+                    ListCache.store(context, cacheName, cacheHidden, ListCache.Saved(sort, list))
                 }
-            },
-        )
+                list
+            }
+        }
+        val fresh = Loaded(key, sort, result)
+        if (cacheName != null && value != fresh) {
+            // Someone at the top should see new files, not stay below them.
+            scrolls["$key|$sort"]?.let {
+                if (it.firstVisibleItemIndex == 0 && it.firstVisibleItemScrollOffset == 0) {
+                    it.requestScrollToItem(0)
+                }
+            }
+            grids["$key|$sort"]?.let {
+                if (it.firstVisibleItemIndex == 0 && it.firstVisibleItemScrollOffset == 0) {
+                    it.requestScrollToItem(0)
+                }
+            }
+        }
+        value = fresh
     }
     val title = when {
         media != null -> media.title

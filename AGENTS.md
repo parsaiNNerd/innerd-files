@@ -155,6 +155,10 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Added now, not yet built in CI or tested on the phone (Kotlin/resources only, NOT compiled by Android tools):
   long-press selects (no menu; tap toggles; trash items still open a menu on tap); bottom `ActionBar` in selection mode (Copy, Cut, Delete, Share, Rename, Compress, Details, More; Trash: Restore, Delete forever); APK icons as thumbnails (`Thumbnails.kt`); tapping a .zip shows Extract here / Extract to folder / Open with.
 - Added now, not yet built in CI or tested on the phone: Settings screen (`SettingsScreen.kt`, gear on the homepage): theme (moved from the homepage), show hidden files, default sort, trash auto-empty (Never/7/30 days), About. `delete_expired_trash` in Rust runs once per app start. Rust tests pass; Kotlin was NOT compiled by Android tools.
+- Added now (optimization only), not yet built in CI or tested on the phone. 43 Rust tests pass; Kotlin was NOT compiled and R8 has NOT been run.
+- Release is minified and resource-shrunk; keep rules in `app/proguard-rules.pro` (JNA, `...filemanager.core.**`, attributes, `-dontwarn java.awt.**`). A new class reached by reflection/JNI needs a rule. Debug is not minified, so test the release APK.
+- `ListCache.kt`: last result of each category, Recent and the Downloads root, in memory and `cacheDir/lists`; shown at once, always reloaded.
+- Search streams through `search_items_stream` + `SearchListener` (batches of up to 50, every 100 ms); results are sorted (`sort_found`) when the scan ends.
 - Version: CI passes `VERSION_CODE` (run number); versionName is `0.1.<code>`, shown at the bottom of the homepage. Local builds are 1, so they cannot be installed over a newer CI build without uninstalling.
 - Share: `shareFiles` in `OpenFiles.kt`, files only; hidden in multi-select if a folder is chosen.
 - Details: `FileDetails.kt`. Folder totals come from Rust `folder_info` (includes hidden files, excludes `.FilesTrash`, does not follow links, cancellable).
@@ -166,7 +170,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Code: `SearchScreen.kt`, `Prefs.kt`, `Thumbnails.kt`, `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `FileDetails.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
 - APK opening uses REQUEST_INSTALL_PACKAGES; Android asks once to allow installs from this app.
 - Not implemented (only if Parsa asks): progress percent / cancel of file operations, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
-- Next step: push to GitHub, check Actions, install on the phone, check every Settings option and the About link.
+- Next step: push to GitHub, check Actions, install the release APK and test every feature (R8 can break things only at run time), then compare APK size with the previous release.
 
 ## Changelog
 
@@ -193,3 +197,4 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-26: Claude added the adaptive app icon and the System/Light/Dark theme choice (requested by Parsa). Workflow unchanged; package and label unchanged.
 - 2026-12-26: Claude changed long-press to select, added the bottom action bar, APK icon thumbnails and the zip tap menu (from Parsa's phone testing). Workflow unchanged.
 - 2026-12-26: Claude added the Settings screen and trash auto-empty (requested by Parsa). Workflow unchanged.
+- 2026-12-26: Claude optimized size and speed: R8, category cache, streaming search (requested by Parsa). No new features; workflow unchanged.

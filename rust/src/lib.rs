@@ -8,7 +8,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Condvar, Mutex,
     },
-    time::UNIX_EPOCH,
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 uniffi::setup_scaffolding!();
@@ -644,11 +644,42 @@ impl SearchToken {
     }
 }
 
-#[derive(Debug, uniffi::Record)]
+/// Matches are handed over when this many have gathered...
+const BATCH_SIZE: usize = 50;
+/// ...or this long after the last hand-over.
+const BATCH_EVERY: Duration = Duration::from_millis(100);
+
+#[uniffi::export(callback_interface)]
+pub trait SearchListener: Send + Sync {
+    /// More matches, in the order they were found. Never empty.
+    fn on_matches(&self, entries: Vec<FileEntry>);
+}
+
+/// Everything a search found, for callers that do not need it piece by piece.
+#[derive(Debug)]
 pub struct SearchResult {
     pub entries: Vec<FileEntry>,
     /// There were more matches than the limit.
     pub truncated: bool,
+}
+
+/// Matches waiting to be handed over.
+struct Pending {
+    items: Vec<FileEntry>,
+    /// All matches accepted so far, handed over or not.
+    count: usize,
+    /// Threads still searching.
+    active: usize,
+}
+
+/// Counts a thread out even if it panics, so the search always ends.
+struct Active<'a>(&'a Mutex<Pending>, &'a Condvar);
+
+impl Drop for Active<'_> {
+    fn drop(&mut self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).active -= 1;
+        self.1.notify_all();
+    }
 }
 
 /// Folders still to read, and how many threads are reading one now.
@@ -658,10 +689,32 @@ struct Walk {
 }
 
 /// Finds files and folders below `root` whose name contains `query`,
-/// ignoring case. Unreadable folders and the trash are skipped, and links
-/// to folders are not followed. Unless `show_hidden`, hidden items are left
-/// out and hidden folders are not entered.
+/// ignoring case, and reports them in batches while searching. Returns whether
+/// there were more than `limit` matches. Unreadable folders and the trash are
+/// skipped, and links to folders are not followed. Unless `show_hidden`, hidden
+/// items are left out and hidden folders are not entered.
 #[uniffi::export]
+pub fn search_items_stream(
+    root: String,
+    query: String,
+    limit: u32,
+    show_hidden: bool,
+    token: Arc<SearchToken>,
+    listener: Box<dyn SearchListener>,
+) -> Result<bool, FileError> {
+    run_search(root, &query, limit, show_hidden, &token, &mut |batch| {
+        listener.on_matches(batch)
+    })
+}
+
+/// Sorts search results once they are complete.
+#[uniffi::export]
+pub fn sort_found(mut entries: Vec<FileEntry>, sort: SortOrder) -> Vec<FileEntry> {
+    sort_entries(&mut entries, sort);
+    entries
+}
+
+/// The whole search at once, sorted.
 pub fn search_items(
     root: String,
     query: String,
@@ -670,21 +723,44 @@ pub fn search_items(
     show_hidden: bool,
     token: Arc<SearchToken>,
 ) -> Result<SearchResult, FileError> {
+    let mut entries = Vec::new();
+    let truncated = run_search(root, &query, limit, show_hidden, &token, &mut |batch| {
+        entries.extend(batch)
+    })?;
+    Ok(SearchResult {
+        entries: sort_found(entries, sort),
+        truncated,
+    })
+}
+
+/// `emit` is only ever called on the calling thread.
+fn run_search(
+    root: String,
+    query: &str,
+    limit: u32,
+    show_hidden: bool,
+    token: &SearchToken,
+    emit: &mut dyn FnMut(Vec<FileEntry>),
+) -> Result<bool, FileError> {
     let needle = query.to_lowercase();
     let limit = limit as usize;
     fs::read_dir(&root)?;
     if needle.is_empty() {
-        return Ok(SearchResult {
-            entries: Vec::new(),
-            truncated: false,
-        });
+        return Ok(false);
     }
+    // Waiting for storage dominates, so a few threads help even on few cores.
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 8));
     let walk = Mutex::new(Walk {
         queue: vec![PathBuf::from(root)],
         busy: 0,
     });
     let wake = Condvar::new();
-    let found = Mutex::new(Vec::new());
+    let pending = Mutex::new(Pending {
+        items: Vec::new(),
+        count: 0,
+        active: threads,
+    });
+    let ready = Condvar::new();
     let full = AtomicBool::new(false);
     let stopped = || full.load(Ordering::Relaxed) || token.0.load(Ordering::Relaxed);
     let worker = || loop {
@@ -720,9 +796,13 @@ pub fn search_items(
                 let Ok(meta) = fs::metadata(&path).or_else(|_| item.metadata()) else {
                     continue;
                 };
-                let mut found = found.lock().unwrap_or_else(|e| e.into_inner());
-                if found.len() < limit {
-                    found.push(entry_from(&path, &meta));
+                let mut pending = pending.lock().unwrap_or_else(|e| e.into_inner());
+                if pending.count < limit {
+                    pending.count += 1;
+                    pending.items.push(entry_from(&path, &meta));
+                    if pending.items.len() >= BATCH_SIZE {
+                        ready.notify_all();
+                    }
                 } else {
                     full.store(true, Ordering::Relaxed);
                 }
@@ -733,19 +813,41 @@ pub fn search_items(
         state.busy -= 1;
         wake.notify_all();
     };
-    // Waiting for storage dominates, so a few threads help even on few cores.
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 8));
     std::thread::scope(|scope| {
         for _ in 0..threads {
-            scope.spawn(worker);
+            scope.spawn(|| {
+                let _active = Active(&pending, &ready);
+                worker();
+            });
+        }
+        // This thread hands the matches over while the others search.
+        let mut last = Instant::now();
+        loop {
+            let mut state = pending.lock().unwrap_or_else(|e| e.into_inner());
+            while state.items.len() < BATCH_SIZE && state.active > 0 {
+                let left = BATCH_EVERY.saturating_sub(last.elapsed());
+                if left.is_zero() {
+                    break;
+                }
+                state = ready
+                    .wait_timeout(state, left)
+                    .unwrap_or_else(|e| e.into_inner())
+                    .0;
+            }
+            let count = state.items.len().min(BATCH_SIZE);
+            let batch: Vec<_> = state.items.drain(..count).collect();
+            let finished = state.active == 0 && state.items.is_empty();
+            drop(state);
+            last = Instant::now();
+            if !batch.is_empty() && !token.0.load(Ordering::Relaxed) {
+                emit(batch);
+            }
+            if finished {
+                break;
+            }
         }
     });
-    let mut entries = found.into_inner().unwrap_or_else(|e| e.into_inner());
-    sort_entries(&mut entries, sort);
-    Ok(SearchResult {
-        entries,
-        truncated: full.into_inner(),
-    })
+    Ok(full.into_inner())
 }
 
 // ---- Trash ----
@@ -1803,5 +1905,49 @@ pub(crate) mod tests {
         assert!(report.failures.is_empty());
         assert_eq!(report.changed.len(), 1);
         assert_eq!(t.names("trash"), ["limit", "new", "odd"]);
+    }
+
+    fn batches(t: &Temp, limit: u32, cancel_at_first: bool) -> (Vec<Vec<FileEntry>>, bool) {
+        let token = SearchToken::new();
+        let mut batches = Vec::new();
+        let truncated = run_search(t.path(""), "match", limit, true, &token, &mut |batch| {
+            batches.push(batch);
+            if cancel_at_first {
+                token.cancel();
+            }
+        })
+        .unwrap();
+        (batches, truncated)
+    }
+
+    #[test]
+    fn search_streams_every_match_once_in_small_batches() {
+        let t = Temp::new();
+        for n in 0..120 {
+            t.file(&format!("d{}/match{n}", n % 7), "x");
+        }
+        t.file(".FilesTrash/1/data/match-trashed", "x");
+        let (found, truncated) = batches(&t, 500, false);
+        assert!(!truncated);
+        assert!(found.iter().all(|b| !b.is_empty() && b.len() <= BATCH_SIZE));
+        let mut names: Vec<_> = found.iter().flatten().map(|e| e.name.clone()).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 120);
+        assert_eq!(found.iter().map(Vec::len).sum::<usize>(), 120);
+
+        let (found, truncated) = batches(&t, 60, false);
+        assert!(truncated);
+        assert_eq!(found.iter().map(Vec::len).sum::<usize>(), 60);
+    }
+
+    #[test]
+    fn cancelled_search_hands_over_nothing_more() {
+        let t = Temp::new();
+        for n in 0..120 {
+            t.file(&format!("match{n}"), "x");
+        }
+        let (found, _) = batches(&t, 500, true);
+        assert_eq!(found.len(), 1);
     }
 }

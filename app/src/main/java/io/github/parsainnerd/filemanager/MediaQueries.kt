@@ -83,7 +83,7 @@ fun queryMedia(context: Context, list: MediaList, sort: SortOrder): List<FileEnt
 }
 
 /** Same order as the Rust side. These lists hold files only. */
-private fun comparator(sort: SortOrder): Comparator<FileEntry> {
+fun comparator(sort: SortOrder): Comparator<FileEntry> {
     val byName = Comparator<FileEntry> { a, b -> naturalCompare(a.name, b.name) }
     val byKey: Comparator<FileEntry> = when (sort.key) {
         SortKey.NAME -> byName

@@ -12,10 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
-import io.github.parsainnerd.filemanager.core.SearchResult
+import io.github.parsainnerd.filemanager.core.SearchListener
 import io.github.parsainnerd.filemanager.core.SearchToken
-import io.github.parsainnerd.filemanager.core.SortOrder
-import io.github.parsainnerd.filemanager.core.searchItems
+import io.github.parsainnerd.filemanager.core.FileEntry
+import io.github.parsainnerd.filemanager.core.searchItemsStream
+import io.github.parsainnerd.filemanager.core.sortFound
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -26,11 +27,19 @@ private const val LIMIT = 500
 private data class Request(
     val query: String,
     val root: String,
-    val sort: SortOrder,
     val showHidden: Boolean,
 )
 
-private data class Answer(val request: Request, val result: Result<SearchResult>)
+/** One search. [entries] grows while the scan runs. */
+private class Answer(val request: Request) {
+    var entries by mutableStateOf<List<FileEntry>>(emptyList())
+    var done by mutableStateOf(false)
+    var truncated by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+}
+
+/** The last finished search, so returning from a folder keeps the list and its place. */
+private var lastAnswer: Answer? = null
 
 /**
  * [folder] is where search was opened from, or null when opened from the
@@ -54,25 +63,41 @@ fun SearchScreen(
         if (allStorage || folder == null) Environment.getExternalStorageDirectory().absolutePath
         else folder
     val sort = Prefs.sort ?: BY_NAME
-    val request = Request(query, root, sort, Prefs.showHidden)
-    var answer by remember { mutableStateOf<Answer?>(null) }
-    // A new request cancels this effect, so an old answer can never arrive late.
+    val request = Request(query, root, Prefs.showHidden)
+    var answer by remember { mutableStateOf(lastAnswer?.takeIf { it.request == request }) }
+    // A new request cancels this effect, and each search fills only its own
+    // answer, so old matches can never turn up in a new list.
     LaunchedEffect(request, FileOps.revision, refresh) {
         if (query.isBlank()) {
             answer = null
             return@LaunchedEffect
         }
         delay(300)
+        val next = Answer(request)
+        // A repeat of a finished search replaces it only when complete.
+        val live = answer?.let { it.request != request || !it.done } ?: true
+        if (live) answer = next
+        val listener = object : SearchListener {
+            override fun onMatches(entries: List<FileEntry>) {
+                next.entries = next.entries + entries
+            }
+        }
         val token = SearchToken()
         try {
             coroutineScope {
                 val search = async(Dispatchers.IO) {
-                    runCatching { searchItems(
-                            root, query, LIMIT.toUInt(), sort, request.showHidden, token,
-                        ) }
+                    runCatching {
+                        searchItemsStream(
+                            root, request.query, LIMIT.toUInt(), request.showHidden,
+                            token, listener,
+                        )
+                    }
                 }
                 try {
-                    answer = Answer(request, search.await())
+                    search.await().fold(
+                        onSuccess = { next.truncated = it },
+                        onFailure = { next.error = it.message ?: "Search failed" },
+                    )
                 } finally {
                     // Stops the Rust threads if we were cancelled while waiting.
                     token.cancel()
@@ -81,6 +106,15 @@ fun SearchScreen(
         } finally {
             token.close()
         }
+        // The finished list gets sorted; someone at the top stays there.
+        if (live && listState.firstVisibleItemIndex == 0 &&
+            listState.firstVisibleItemScrollOffset == 0
+        ) {
+            listState.requestScrollToItem(0)
+        }
+        next.done = true
+        answer = next
+        lastAnswer = next
     }
 
     // Results of another folder or hidden setting are never shown.
@@ -88,8 +122,11 @@ fun SearchScreen(
         it.request.root == root && it.request.showHidden == request.showHidden &&
             query.isNotBlank()
     }
-    val found = shown?.result?.getOrNull()
-    val entries = found?.entries.orEmpty()
+    val found = shown?.entries.orEmpty()
+    val done = shown?.done == true
+    // In the order found while searching, so rows do not jump around.
+    val entries = remember(found, done, sort) { if (done) sortFound(found, sort) else found }
+    val searching = query.isNotBlank() && (answer?.request != request || answer?.done != true)
     val actions = remember { FileActions() }
     val gridState = remember { LazyGridState() }
     val focus = remember { FocusRequester() }
@@ -146,26 +183,31 @@ fun SearchScreen(
                     )
                 }
             }
-            if (query.isNotBlank() && answer?.request != request) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-            if (found?.truncated == true) {
+            if (searching) {
                 Text(
-                    "Showing only the first $LIMIT matches. Type more to narrow down.",
+                    "Searching…",
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else if (shown != null && shown.error == null) {
+                Text(
+                    when {
+                        shown.truncated ->
+                            "Showing only the first $LIMIT matches. Type more to narrow down."
+                        entries.size == 1 -> "1 result"
+                        else -> "${entries.size} results"
+                    },
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val error = shown?.error
                 when {
                     query.isBlank() -> Text("Type to search")
-                    shown == null -> Unit
-                    found == null -> Text(
-                        shown.result.exceptionOrNull()?.message ?: "Search failed",
-                        Modifier.padding(32.dp),
-                    )
-                    entries.isEmpty() -> Text("No matches")
-                    else -> FileItems(
+                    error != null -> Text(error, Modifier.padding(32.dp))
+                    entries.isNotEmpty() -> FileItems(
                         entries = entries,
                         grid = false,
                         listState = listState,
@@ -174,6 +216,7 @@ fun SearchScreen(
                         actions = actions,
                         onOpenFolder = onOpenFolder,
                     )
+                    done -> Text("No matches")
                 }
             }
         }
