@@ -210,9 +210,9 @@ fun PdfViewer(pdf: PdfOpened, onBack: () -> Unit) {
                 LazyColumn {
                     items(pdf.outline) { item ->
                         Text(
-                            item.title,
+                            text = item.title,
                             style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
-                            Modifier
+                            modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(enabled = item.page in 0 until count) {
                                     viewport.goTo(item.page)
