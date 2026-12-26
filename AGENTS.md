@@ -149,7 +149,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Progress: `rust/src/progress.rs` (`ProgressListener`, `CancelToken`, at most 4 reports a second). Kotlin calls `transfer_items_job`, `compress_items_job`, `extract_zip_job`. Cancel keeps finished top-level items; a half-copied folder is removed whole; "extract to folder" and compress keep nothing. Same-storage moves are renames and report nothing.
 - Background: `OperationService.kt` (dataSync, partial wake lock, notification with Cancel); the work runs in `FileOps`. One operation at a time. Dialogs are drawn once, in `MainActivity`, after 500 ms. Trash/restore/delete have no progress or service.
 - Added now, not yet built in CI or tested on the phone: app icon and theme choice. No Rust changes. Kotlin and resources were NOT compiled by Android tools.
-- Icon: adaptive vector icon (`drawable/ic_launcher_*.xml`, `mipmap-anydpi-v26/`), blue #1565C0, white folder with "iN", monochrome layer. No PNGs.
+- Icon: adaptive vector icon (`drawable/ic_launcher_*.xml`, `mipmap-anydpi-v26/`), blue #1565C0, white folder with "iNN", monochrome layer. No PNGs.
 - Theme: homepage row "Theme: System / Light / Dark" (`Prefs.theme`), colors in `Theme.kt` (dynamic on Android 12+, black background in dark). Android 12+ also sets the app night mode. The activity handles `uiMode` itself.
 - Parsa reports the icon + theme version (0.1.12) built green and is installed on the phone.
 - Added now, not yet built in CI or tested on the phone (Kotlin/resources only, NOT compiled by Android tools):
@@ -159,6 +159,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Release is minified and resource-shrunk; keep rules in `app/proguard-rules.pro` (JNA, `...filemanager.core.**`, attributes, `-dontwarn java.awt.**`). A new class reached by reflection/JNI needs a rule. Debug is not minified, so test the release APK.
 - `ListCache.kt`: last result of each category, Recent and the Downloads root, in memory and `cacheDir/lists`; shown at once, always reloaded.
 - Search streams through `search_items_stream` + `SearchListener` (batches of up to 50, every 100 ms); results are sorted (`sort_found`) when the scan ends.
+- Added now, not yet built in CI or tested on the phone: icon letters "iNN"; `rust/src/walk.rs` (shared parallel folder walk, at most 8 threads, std only) used by search, Details folder size, trash sizes and progress totals; `ThumbnailDisk.kt` (`cacheDir/thumbnails`, 100 MB, oldest first) with size and Clear cache in Settings. Deleting stays on `remove_dir_all`. 46 Rust tests pass; Kotlin was NOT compiled by Android tools.
 - Version: CI passes `VERSION_CODE` (run number); versionName is `0.1.<code>`, shown at the bottom of the homepage. Local builds are 1, so they cannot be installed over a newer CI build without uninstalling.
 - Share: `shareFiles` in `OpenFiles.kt`, files only; hidden in multi-select if a folder is chosen.
 - Details: `FileDetails.kt`. Folder totals come from Rust `folder_info` (includes hidden files, excludes `.FilesTrash`, does not follow links, cancellable).
@@ -170,7 +171,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Code: `SearchScreen.kt`, `Prefs.kt`, `Thumbnails.kt`, `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `FileDetails.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
 - APK opening uses REQUEST_INSTALL_PACKAGES; Android asks once to allow installs from this app.
 - Not implemented (only if Parsa asks): progress percent / cancel of file operations, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
-- Next step: push to GitHub, check Actions, install the release APK and test every feature (R8 can break things only at run time), then compare APK size with the previous release.
+- Next step: push to GitHub, check Actions, install the release APK and test search, folder Details, trash, thumbnails after a restart, Clear cache and the icon.
 
 ## Changelog
 
@@ -198,3 +199,4 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-26: Claude changed long-press to select, added the bottom action bar, APK icon thumbnails and the zip tap menu (from Parsa's phone testing). Workflow unchanged.
 - 2026-12-26: Claude added the Settings screen and trash auto-empty (requested by Parsa). Workflow unchanged.
 - 2026-12-26: Claude optimized size and speed: R8, category cache, streaming search (requested by Parsa). No new features; workflow unchanged.
+- 2026-12-26: Claude changed the icon to "iNN", added the parallel folder walk and the disk thumbnail cache (requested by Parsa). Workflow and R8 rules unchanged.

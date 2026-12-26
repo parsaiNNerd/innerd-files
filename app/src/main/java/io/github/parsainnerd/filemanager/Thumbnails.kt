@@ -49,6 +49,13 @@ private val missing = LruCache<String, Boolean>(2000)
 @OptIn(ExperimentalCoroutinesApi::class)
 private val loader = Dispatchers.IO.limitedParallelism(4)
 
+/** Empties both levels. Blocking. Only the app's own cache is deleted. */
+fun clearThumbnails(context: Context) {
+    ThumbnailDisk.clear(context)
+    cache.evictAll()
+    missing.evictAll()
+}
+
 /** The picture of an image, video, song or APK, or an icon for everything else. */
 @Composable
 fun Thumbnail(
@@ -72,7 +79,9 @@ fun Thumbnail(
             bitmap = withContext(loader) {
                 // A broken or huge file must not take the app down.
                 val loaded = try {
-                    load(context, path, kind, pixels)?.let { shrink(it, pixels) }
+                    ThumbnailDisk.get(context, path, pixels)
+                        ?: load(context, path, kind, pixels)?.let { shrink(it, pixels) }
+                            ?.also { ThumbnailDisk.put(context, path, pixels, it) }
                 } catch (e: Exception) {
                     null
                 } catch (e: OutOfMemoryError) {

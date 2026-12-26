@@ -2,6 +2,7 @@ package io.github.parsainnerd.filemanager
 
 import android.content.Intent
 import android.net.Uri
+import android.text.format.Formatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,6 +16,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.parsainnerd.filemanager.core.SortKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val PROJECT = "github.com/parsaiNNerd/innerd-files"
 
@@ -89,6 +93,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
 
             HorizontalDivider()
+            Section("Storage")
+            ThumbnailCacheRow()
+
+            HorizontalDivider()
             Section("About")
             Info("App name", "Files")
             Info("Version", version ?: "Unknown")
@@ -111,6 +119,32 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun ThumbnailCacheRow() {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var cleared by remember { mutableStateOf(0) }
+    val size by produceState<Long?>(null, cleared) {
+        value = withContext(Dispatchers.IO) { ThumbnailDisk.size(context) }
+    }
+    ListItem(
+        headlineContent = { Text("Thumbnail cache") },
+        supportingContent = {
+            Text(size?.let { Formatter.formatShortFileSize(context, it) } ?: "Counting…")
+        },
+        trailingContent = {
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { clearThumbnails(context) }
+                        cleared++
+                    }
+                },
+            ) { Text("Clear cache") }
+        },
+    )
 }
 
 @Composable

@@ -7,5 +7,5 @@
     <path
         android:fillColor="#FFFFFF"
         android:fillType="evenOdd"
-        android:pathData="M33,36 H46 L51,41 H75 Q78,41 78,44 V69 Q78,72 75,72 H33 Q30,72 30,69 V39 Q30,36 33,36 Z M41,48 h5 v5 h-5 Z M41,55 h5 v11 h-5 Z M50,48 H55 L62,58.5 V48 H67 V66 H62 L55,55.5 V66 H50 Z" />
+        android:pathData="M33,36 H46 L51,41 H75 Q78,41 78,44 V69 Q78,72 75,72 H33 Q30,72 30,69 V39 Q30,36 33,36 Z M35.5,48 h5 v5 h-5 Z M35.5,55 h5 v11 h-5 Z M43.5,48 H48 L52,58 V48 H56.5 V66 H52 L48,56 V66 H43.5 Z M59.5,48 H64 L68,58 V48 H72.5 V66 H68 L64,56 V66 H59.5 Z" />
 </vector>

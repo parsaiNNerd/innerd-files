@@ -18,6 +18,7 @@ const COPY_CHUNK: u64 = 4 * 1024 * 1024;
 
 mod archive;
 mod progress;
+mod walk;
 pub use archive::{compress_items, compress_items_job, extract_zip, extract_zip_job};
 pub use progress::{CancelToken, Progress, ProgressListener};
 use progress::Tracker;
@@ -233,16 +234,23 @@ pub struct FolderInfo {
 /// the count early.
 #[uniffi::export]
 pub fn folder_info(path: String, token: Arc<SearchToken>) -> Result<FolderInfo, FileError> {
-    let mut info = FolderInfo::default();
-    let mut queue = Vec::new();
-    let mut next = Some(fs::read_dir(&path)?);
-    while let Some(items) = next {
+    fs::read_dir(&path)?;
+    let size = AtomicU64::new(0);
+    let files = AtomicU64::new(0);
+    let folders = AtomicU64::new(0);
+    let incomplete = AtomicBool::new(false);
+    let stopped = || token.0.load(Ordering::Relaxed);
+    walk::walk(Path::new(&path), &stopped, &|folder, found| {
+        let Ok(items) = fs::read_dir(folder) else {
+            incomplete.store(true, Ordering::Relaxed);
+            return;
+        };
         for item in items {
-            if token.0.load(Ordering::Relaxed) {
-                return Ok(info);
+            if stopped() {
+                return;
             }
             let Ok(item) = item else {
-                info.incomplete = true;
+                incomplete.store(true, Ordering::Relaxed);
                 continue;
             };
             if !is_visible(&item.file_name(), true) {
@@ -250,29 +258,24 @@ pub fn folder_info(path: String, token: Arc<SearchToken>) -> Result<FolderInfo, 
             }
             // Does not follow links.
             let Ok(meta) = item.metadata() else {
-                info.incomplete = true;
+                incomplete.store(true, Ordering::Relaxed);
                 continue;
             };
             if meta.is_dir() {
-                info.folders += 1;
-                queue.push(item.path());
+                folders.fetch_add(1, Ordering::Relaxed);
+                found.push(item.path());
             } else {
-                info.files += 1;
-                info.size_bytes += meta.len();
+                files.fetch_add(1, Ordering::Relaxed);
+                size.fetch_add(meta.len(), Ordering::Relaxed);
             }
         }
-        next = None;
-        while let Some(folder) = queue.pop() {
-            match fs::read_dir(folder) {
-                Ok(items) => {
-                    next = Some(items);
-                    break;
-                }
-                Err(_) => info.incomplete = true,
-            }
-        }
-    }
-    Ok(info)
+    });
+    Ok(FolderInfo {
+        size_bytes: size.into_inner(),
+        files: files.into_inner(),
+        folders: folders.into_inner(),
+        incomplete: incomplete.into_inner(),
+    })
 }
 
 /// What to do when the destination already has an item with the same name.
@@ -512,17 +515,8 @@ pub fn transfer_items_job(
 
 /// Bytes of file content at `path`, links not followed.
 fn content_size(path: &Path, skip_trash: bool) -> u64 {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_dir() => fs::read_dir(path)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|item| !(skip_trash && item.file_name() == TRASH_NAME))
-            .map(|item| content_size(&item.path(), skip_trash))
-            .sum(),
-        Ok(meta) if meta.is_file() => meta.len(),
-        _ => 0,
-    }
+    let skip = skip_trash.then_some(TRASH_NAME);
+    walk::size_below(path, skip, fs::Metadata::is_file)
 }
 
 /// A move within one storage is a rename and copies nothing.
@@ -682,12 +676,6 @@ impl Drop for Active<'_> {
     }
 }
 
-/// Folders still to read, and how many threads are reading one now.
-struct Walk {
-    queue: Vec<PathBuf>,
-    busy: usize,
-}
-
 /// Finds files and folders below `root` whose name contains `query`,
 /// ignoring case, and reports them in batches while searching. Returns whether
 /// there were more than `limit` matches. Unreadable folders and the trash are
@@ -748,13 +736,8 @@ fn run_search(
     if needle.is_empty() {
         return Ok(false);
     }
-    // Waiting for storage dominates, so a few threads help even on few cores.
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 8));
-    let walk = Mutex::new(Walk {
-        queue: vec![PathBuf::from(root)],
-        busy: 0,
-    });
-    let wake = Condvar::new();
+    let threads = walk::threads();
+    let walk = walk::Walk::new(vec![PathBuf::from(root)]);
     let pending = Mutex::new(Pending {
         items: Vec::new(),
         count: 0,
@@ -763,22 +746,7 @@ fn run_search(
     let ready = Condvar::new();
     let full = AtomicBool::new(false);
     let stopped = || full.load(Ordering::Relaxed) || token.0.load(Ordering::Relaxed);
-    let worker = || loop {
-        let folder = {
-            let mut state = walk.lock().unwrap_or_else(|e| e.into_inner());
-            loop {
-                if stopped() || (state.queue.is_empty() && state.busy == 0) {
-                    wake.notify_all();
-                    return;
-                }
-                if let Some(folder) = state.queue.pop() {
-                    state.busy += 1;
-                    break folder;
-                }
-                state = wake.wait(state).unwrap_or_else(|e| e.into_inner());
-            }
-        };
-        let mut folders = Vec::new();
+    let visit = |folder: &Path, folders: &mut Vec<PathBuf>| {
         for item in fs::read_dir(folder).into_iter().flatten().flatten() {
             if stopped() {
                 break;
@@ -808,16 +776,12 @@ fn run_search(
                 }
             }
         }
-        let mut state = walk.lock().unwrap_or_else(|e| e.into_inner());
-        state.queue.append(&mut folders);
-        state.busy -= 1;
-        wake.notify_all();
     };
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
                 let _active = Active(&pending, &ready);
-                worker();
+                walk.work(&stopped, &visit);
             });
         }
         // This thread hands the matches over while the others search.
@@ -1029,15 +993,7 @@ pub fn list_trash_sorted(
 }
 
 fn tree_size(path: &Path) -> u64 {
-    let Ok(meta) = fs::symlink_metadata(path) else {
-        return 0;
-    };
-    if !meta.is_dir() {
-        return meta.len();
-    }
-    fs::read_dir(path).map_or(0, |items| {
-        items.flatten().map(|item| tree_size(&item.path())).sum()
-    })
+    walk::size_below(path, None, |meta| !meta.is_dir())
 }
 
 /// Puts an item back in its original folder, recreating the folder if needed.
@@ -1949,5 +1905,31 @@ pub(crate) mod tests {
         }
         let (found, _) = batches(&t, 500, true);
         assert_eq!(found.len(), 1);
+    }
+
+    #[test]
+    fn parallel_search_and_sizes_are_complete_and_repeatable() {
+        let t = Temp::new();
+        // Equal names in many folders, so only the path can order them.
+        for a in 0..6 {
+            for b in 0..6 {
+                t.file(&format!("{a}/{b}/match"), "12");
+                t.file(&format!("{a}/{b}/other"), "3");
+            }
+        }
+        t.file("0/.FilesTrash/1/data/match", "trashed");
+        let first = search(&t, "match", 500);
+        let paths = |r: &SearchResult| r.entries.iter().map(|e| e.path.clone()).collect::<Vec<_>>();
+        let mut unique = paths(&first);
+        unique.dedup();
+        assert_eq!(unique.len(), 36);
+        assert!(!first.truncated);
+        for _ in 0..20 {
+            assert_eq!(paths(&search(&t, "match", 500)), paths(&first));
+        }
+        let info = folder_info(t.path(""), SearchToken::new()).unwrap();
+        assert_eq!((info.files, info.folders, info.size_bytes), (72, 42, 108));
+        assert_eq!(content_size(Path::new(&t.path("")), true), 108);
+        assert_eq!(tree_size(Path::new(&t.path(""))), 115);
     }
 }
