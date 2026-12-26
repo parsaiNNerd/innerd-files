@@ -29,13 +29,14 @@ private fun shareType(files: List<File>): String {
 
 /** Sends one or more files to another app. */
 fun shareFiles(context: Context, paths: List<String>) {
+    val res = localizedContext(context)
     FileOps.selection = null
     val files = paths.map { File(it) }
     if (files.isEmpty() || files.any { !it.isFile }) {
-        FileOps.error = "File not found"
+        FileOps.error = res.getString(R.string.error_file_not_found)
         return
     }
-    val noApp = "No app can receive these files"
+    val noApp = res.getString(R.string.error_no_app_receive)
     try {
         val uris = ArrayList<Uri>()
         files.forEach {
@@ -57,7 +58,7 @@ fun shareFiles(context: Context, paths: List<String>) {
             FileOps.error = noApp
         } else {
             context.startActivity(
-                Intent.createChooser(send, "Share")
+                Intent.createChooser(send, res.getString(R.string.action_share))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
             )
         }
@@ -65,15 +66,16 @@ fun shareFiles(context: Context, paths: List<String>) {
         FileOps.error = noApp
     } catch (e: Exception) {
         // Also covers a selection too large to hand to another app.
-        FileOps.error = "Cannot share. Try fewer files."
+        FileOps.error = res.getString(R.string.error_cannot_share)
     }
 }
 
 /** Opens a file in another app. APKs go to the system installer. */
 fun openFile(context: Context, path: String, chooser: Boolean = false) {
+    val res = localizedContext(context)
     val file = File(path)
     if (!file.isFile) {
-        FileOps.error = "File not found"
+        FileOps.error = res.getString(R.string.error_file_not_found)
         return
     }
     // PDFs open in the built-in viewer; "Open with" still offers other apps.
@@ -85,7 +87,7 @@ fun openFile(context: Context, path: String, chooser: Boolean = false) {
         )
         return
     }
-    val noApp = "No app can open this file"
+    val noApp = res.getString(R.string.error_no_app_open)
     try {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val view = Intent(Intent.ACTION_VIEW)
@@ -98,11 +100,13 @@ fun openFile(context: Context, path: String, chooser: Boolean = false) {
         } else if (context.packageManager.queryIntentActivities(view, 0).isEmpty()) {
             FileOps.error = noApp
         } else {
-            context.startActivity(Intent.createChooser(view, "Open with"))
+            context.startActivity(
+                Intent.createChooser(view, res.getString(R.string.action_open_with_short)),
+            )
         }
     } catch (e: ActivityNotFoundException) {
         FileOps.error = noApp
     } catch (e: Exception) {
-        FileOps.error = e.message ?: "Cannot open this file"
+        FileOps.error = e.message ?: res.getString(R.string.error_cannot_open_file)
     }
 }

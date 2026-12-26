@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -23,15 +24,15 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private class Category(val label: String, val type: FileType, val screen: Screen)
+private class Category(val labelRes: Int, val type: FileType, val screen: Screen)
 
 private val categories = listOf(
-    Category("Images", FileType.IMAGE, Screen.IMAGES),
-    Category("Videos", FileType.VIDEO, Screen.VIDEOS),
-    Category("Audio files", FileType.AUDIO, Screen.AUDIO),
-    Category("Documents", FileType.DOCUMENT, Screen.DOCUMENTS),
-    Category("Downloads", FileType.UNKNOWN, Screen.DOWNLOADS),
-    Category("Installation files", FileType.APK, Screen.APKS),
+    Category(R.string.category_images, FileType.IMAGE, Screen.IMAGES),
+    Category(R.string.category_videos, FileType.VIDEO, Screen.VIDEOS),
+    Category(R.string.category_audio, FileType.AUDIO, Screen.AUDIO),
+    Category(R.string.category_documents, FileType.DOCUMENT, Screen.DOCUMENTS),
+    Category(R.string.category_downloads, FileType.UNKNOWN, Screen.DOWNLOADS),
+    Category(R.string.category_apks, FileType.APK, Screen.APKS),
 )
 
 /** Used and total bytes. */
@@ -75,16 +76,18 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "My Files",
+                        stringResource(R.string.home_title),
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.headlineLarge,
                     )
-                    ToolbarButton(R.drawable.ic_search, "Search", onSearch)
-                    ToolbarButton(R.drawable.ic_settings, "Settings") { onOpen(Screen.SETTINGS) }
+                    ToolbarButton(R.drawable.ic_search, stringResource(R.string.action_search), onSearch)
+                    ToolbarButton(R.drawable.ic_settings, stringResource(R.string.action_settings)) {
+                        onOpen(Screen.SETTINGS)
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
 
-                Heading("Categories")
+                Heading(stringResource(R.string.home_categories))
                 categories.chunked(3).forEach { row ->
                     Row(
                         Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(bottom = 8.dp),
@@ -104,7 +107,7 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                                 CategoryIcon(category)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    category.label,
+                                    stringResource(category.labelRes),
                                     style = MaterialTheme.typography.labelMedium,
                                     textAlign = TextAlign.Center,
                                 )
@@ -114,7 +117,7 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                 }
 
                 Spacer(Modifier.height(8.dp))
-                Heading("Storage")
+                Heading(stringResource(R.string.home_storage))
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -130,7 +133,10 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                             tint = colors.primary,
                         )
                         Spacer(Modifier.width(12.dp))
-                        Text("Internal storage", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.internal_storage),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     StorageBar(storage)
@@ -138,7 +144,11 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                     if (space != null) {
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "${gigabytes(space.used)} used of ${gigabytes(space.total)}",
+                            stringResource(
+                                R.string.storage_used_of,
+                                gigabytes(space.used),
+                                gigabytes(space.total),
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
@@ -146,12 +156,16 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                 }
 
                 Spacer(Modifier.height(12.dp))
-                HomeRow(R.drawable.ic_recent, "Recent files", shape) { onOpen(Screen.RECENT) }
-                HomeRow(R.drawable.ic_action_delete, "Trash", shape) { onOpen(Screen.TRASH) }
+                HomeRow(R.drawable.ic_recent, stringResource(R.string.category_recent), shape) {
+                    onOpen(Screen.RECENT)
+                }
+                HomeRow(R.drawable.ic_action_delete, stringResource(R.string.category_trash), shape) {
+                    onOpen(Screen.TRASH)
+                }
                 Spacer(Modifier.weight(1f))
                 if (version != null) {
                     Text(
-                        "Version $version",
+                        stringResource(R.string.version_label, version),
                         Modifier.fillMaxWidth().padding(top = 16.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
@@ -237,5 +251,5 @@ private fun StorageBar(storage: Storage?) {
 
 private fun gigabytes(bytes: Long): String {
     val value = bytes / (1024.0 * 1024.0 * 1024.0)
-    return String.format(Locale.getDefault(), if (value < 10) "%.1f GB" else "%.0f GB", value)
+    return String.format(Locale.ENGLISH, if (value < 10) "%.1f GB" else "%.0f GB", value)
 }

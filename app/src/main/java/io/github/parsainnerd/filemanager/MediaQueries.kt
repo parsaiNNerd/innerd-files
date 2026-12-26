@@ -19,13 +19,13 @@ private val documentExtensions = listOf(
 )
 
 /** The lists that come from the MediaStore index. */
-enum class MediaList(val title: String) {
-    RECENT("Recent files"),
-    IMAGES("Images"),
-    VIDEOS("Videos"),
-    AUDIO("Audio files"),
-    DOCUMENTS("Documents"),
-    APKS("Installation files"),
+enum class MediaList(val titleRes: Int) {
+    RECENT(R.string.category_recent),
+    IMAGES(R.string.category_images),
+    VIDEOS(R.string.category_videos),
+    AUDIO(R.string.category_audio),
+    DOCUMENTS(R.string.category_documents),
+    APKS(R.string.category_apks),
 }
 
 /**
@@ -83,7 +83,7 @@ fun queryMedia(
         selection,
         null,
         "${MediaStore.MediaColumns.DATE_MODIFIED} DESC",
-    ) ?: error("The media index is not available")
+    ) ?: error(localizedContext(context).getString(R.string.error_media_index))
     cursor.use {
         while (found.size < limit && it.moveToNext()) {
             val path = it.getString(0) ?: continue

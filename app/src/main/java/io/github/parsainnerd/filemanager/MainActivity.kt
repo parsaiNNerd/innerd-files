@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.parsainnerd.filemanager.core.FileEntry
@@ -78,6 +80,7 @@ class MainActivity : ComponentActivity() {
                 )
                 window.setBackgroundDrawable(ColorDrawable(colors.background.toArgb()))
             }
+            ProvideAppLocale {
             MaterialTheme(colorScheme = colors) {
                 Surface(Modifier.fillMaxSize()) {
                     if (granted) {
@@ -107,12 +110,13 @@ class MainActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text("Allow file access to browse your files.")
+                            Text(stringResource(R.string.permission_message))
                             Spacer(Modifier.height(16.dp))
-                            Button(onClick = ::requestAccess) { Text("Allow access") }
+                            Button(onClick = ::requestAccess) { Text(stringResource(R.string.action_allow_access)) }
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -391,10 +395,10 @@ private fun Browser(
         value = fresh
     }
     val title = when {
-        media != null -> media.title
+        media != null -> stringResource(media.titleRes)
         path != rootOf(screen) -> path.substringAfterLast('/')
-        screen == Screen.DOWNLOADS -> "Downloads"
-        else -> "Internal storage"
+        screen == Screen.DOWNLOADS -> stringResource(R.string.category_downloads)
+        else -> stringResource(R.string.internal_storage)
     }
     val actions = remember { FileActions() }
     var creating by remember { mutableStateOf(false) }
@@ -437,21 +441,21 @@ private fun Browser(
                 )
             } else {
                 TopAppBar(
-                    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                    title = { Text(title, style = LocalTextStyle.current.copy(textDirection = TextDirection.Content), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = { BackButton(onBack) },
                     actions = {
                         if (media == null) {
-                            ToolbarButton(R.drawable.ic_search, "Search", onSearch)
+                            ToolbarButton(R.drawable.ic_search, stringResource(R.string.action_search), onSearch)
                         }
                         if (canUseGrid) {
                             ToolbarButton(
                                 if (grid) R.drawable.ic_list else R.drawable.ic_grid,
-                                if (grid) "Show as list" else "Show as grid",
+                                stringResource(if (grid) R.string.action_show_as_list else R.string.action_show_as_grid),
                             ) { Prefs.toggleGrid(screen.name) }
                         }
                         SortButton(sort, hiddenToggle = media == null)
                         if (media == null) {
-                            ToolbarButton(R.drawable.ic_add, "New folder") { creating = true }
+                            ToolbarButton(R.drawable.ic_add, stringResource(R.string.action_new_folder)) { creating = true }
                         }
                     },
                 )
@@ -465,11 +469,11 @@ private fun Browser(
             when {
                 result == null -> CircularProgressIndicator()
                 entries == null -> Text(
-                    result.exceptionOrNull()?.message ?: "Cannot open this list",
+                    result.exceptionOrNull()?.message ?: stringResource(R.string.cannot_open_list),
                     Modifier.padding(32.dp),
                 )
                 entries.isEmpty() ->
-                    Text(if (media == null) "This folder is empty" else "No files found")
+                    Text(stringResource(if (media == null) R.string.folder_empty else R.string.no_files_found))
                 else -> FileItems(
                     entries = entries,
                     grid = grid,

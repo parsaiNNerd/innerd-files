@@ -10,20 +10,106 @@ pub(crate) struct Char {
     pub area: Option<PdfBox>,
 }
 
-/// Lower case with every run of white space as one space, each output
-/// character paired with the index it came from.
+/// Converts common Arabic/Persian Presentation Forms-A/B glyphs back to
+/// canonical logical Unicode characters so copied text and outline titles
+/// render and paste cleanly.
+fn normalize_presentation_form(c: char) -> char {
+    match c {
+        // Hamza / Alef
+        '\u{FE80}' => '\u{0621}',
+        '\u{FE81}' | '\u{FE82}' => '\u{0622}',
+        '\u{FE83}' | '\u{FE84}' => '\u{0623}',
+        '\u{FE85}' | '\u{FE86}' => '\u{0624}',
+        '\u{FE87}' | '\u{FE88}' => '\u{0625}',
+        '\u{FE89}'..='\u{FE8C}' => '\u{0626}',
+        '\u{FE8D}' | '\u{FE8E}' => '\u{0627}',
+        // Beh, Teh Marbuta, Teh, Theh
+        '\u{FE8F}'..='\u{FE92}' => '\u{0628}',
+        '\u{FE93}' | '\u{FE94}' => '\u{0629}',
+        '\u{FE95}'..='\u{FE98}' => '\u{062A}',
+        '\u{FE99}'..='\u{FE9C}' => '\u{062B}',
+        // Jeem, Hah, Khah
+        '\u{FE9D}'..='\u{FEA0}' => '\u{062C}',
+        '\u{FEA1}'..='\u{FEA4}' => '\u{062D}',
+        '\u{FEA5}'..='\u{FEA8}' => '\u{062E}',
+        // Dal, Thal, Reh, Zain
+        '\u{FEA9}' | '\u{FEAA}' => '\u{062F}',
+        '\u{FEAB}' | '\u{FEAC}' => '\u{0630}',
+        '\u{FEAD}' | '\u{FEAE}' => '\u{0631}',
+        '\u{FEAF}' | '\u{FEB0}' => '\u{0632}',
+        // Seen, Sheen, Sad, Dad
+        '\u{FEB1}'..='\u{FEB4}' => '\u{0633}',
+        '\u{FEB5}'..='\u{FEB8}' => '\u{0634}',
+        '\u{FEB9}'..='\u{FEBC}' => '\u{0635}',
+        '\u{FEBD}'..='\u{FEC0}' => '\u{0636}',
+        // Tah, Zah, Ain, Ghain
+        '\u{FEC1}'..='\u{FEC4}' => '\u{0637}',
+        '\u{FEC5}'..='\u{FEC8}' => '\u{0638}',
+        '\u{FEC9}'..='\u{FECC}' => '\u{0639}',
+        '\u{FECD}'..='\u{FED0}' => '\u{063A}',
+        // Feh, Qaf, Kaf, Lam, Meem, Noon, Heh, Waw, Alef Maksura, Yeh
+        '\u{FED1}'..='\u{FED4}' => '\u{0641}',
+        '\u{FED5}'..='\u{FED8}' => '\u{0642}',
+        '\u{FED9}'..='\u{FEDC}' => '\u{06A9}',
+        '\u{FEDD}'..='\u{FEE0}' => '\u{0644}',
+        '\u{FEE1}'..='\u{FEE4}' => '\u{0645}',
+        '\u{FEE5}'..='\u{FEE8}' => '\u{0646}',
+        '\u{FEE9}'..='\u{FEEC}' => '\u{0647}',
+        '\u{FEED}' | '\u{FEEE}' => '\u{0648}',
+        '\u{FEEF}' | '\u{FEF0}' | '\u{FEF1}'..='\u{FEF4}' => '\u{06CC}',
+        // Persian-specific presentation forms (Peh, Cheh, Jeh, Keheh, Gaf, Farsi Yeh)
+        '\u{FB56}'..='\u{FB59}' => '\u{067E}',
+        '\u{FB7A}'..='\u{FB7D}' => '\u{0686}',
+        '\u{FB8A}' | '\u{FB8B}' => '\u{0698}',
+        '\u{FB8E}'..='\u{FB91}' => '\u{06A9}',
+        '\u{FB92}'..='\u{FB95}' => '\u{06AF}',
+        '\u{FBFC}'..='\u{FBFF}' => '\u{06CC}',
+        _ => c,
+    }
+}
+
+/// Normalizes a character for case- and script-variant-insensitive search
+/// (Persian/Arabic `ی`/`ي`/`ى` -> `ی`, `ک`/`ك` -> `ک`).
+fn normalize_search_char(c: char) -> char {
+    match normalize_presentation_form(c) {
+        '\u{064A}' | '\u{0649}' | '\u{0626}' => '\u{06CC}', // ي / ى / ئ -> ی
+        '\u{0643}' => '\u{06A9}', // ك -> ک
+        '\u{0629}' => '\u{0647}', // ة -> ه
+        '\u{0622}' | '\u{0623}' | '\u{0625}' => '\u{0627}', // آ / أ / إ -> ا
+        other => other,
+    }
+}
+
+fn is_ignored_in_search(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}' // soft hyphen
+            | '\0'
+            | '\u{0640}' // Arabic tatweel (kashida)
+            | '\u{064B}'..='\u{065F}' // Arabic diacritics / tashkeel
+            | '\u{0670}' // superscript alef
+            | '\u{200E}' | '\u{200F}' // LRM / RLM
+            | '\u{202A}'..='\u{202E}' // bidi embedding/override
+            | '\u{2066}'..='\u{2069}' // bidi isolate
+    )
+}
+
+/// Lower case with Persian/Arabic normalization and every run of white space
+/// (including ZWNJ) as one space, each output character paired with the index
+/// it came from.
 fn fold(chars: impl Iterator<Item = char>) -> Vec<(char, usize)> {
     let mut out: Vec<(char, usize)> = Vec::new();
     for (i, c) in chars.enumerate() {
-        if c == '\u{ad}' || c == '\0' {
+        if is_ignored_in_search(c) {
             continue;
         }
-        if c.is_whitespace() {
+        if c.is_whitespace() || c == '\u{200C}' {
             if out.last().is_some_and(|l| l.0 != ' ') {
                 out.push((' ', i));
             }
         } else {
-            out.extend(c.to_lowercase().map(|l| (l, i)));
+            let norm = normalize_search_char(c);
+            out.extend(norm.to_lowercase().map(|l| (l, i)));
         }
     }
     out
@@ -49,14 +135,15 @@ pub(crate) fn find(chars: &[Char], query: &str) -> Vec<(usize, usize)> {
     found
 }
 
-/// One box for each line that the characters cover.
+/// One box for each line that the characters cover. Works for both LTR and RTL lines.
 pub(crate) fn line_boxes(chars: &[Char]) -> Vec<PdfBox> {
     let mut boxes: Vec<PdfBox> = Vec::new();
     for area in chars.iter().filter_map(|c| c.area.as_ref()) {
         if let Some(last) = boxes.last_mut() {
             let middle = (area.top + area.bottom) / 2.0;
             let height = last.bottom - last.top;
-            if middle > last.top && middle < last.bottom && area.left - last.right < height * 2.0 {
+            let gap = (area.left - last.right).max(last.left - area.right);
+            if middle > last.top && middle < last.bottom && gap < height * 2.0 {
                 last.left = last.left.min(area.left);
                 last.right = last.right.max(area.right);
                 last.top = last.top.min(area.top);
@@ -86,7 +173,10 @@ pub(crate) fn nearest(chars: &[Char], x: f32, y: f32) -> Option<usize> {
 }
 
 pub(crate) fn word(chars: &[Char], index: usize) -> (usize, usize) {
-    let part = |i: usize| chars[i].value.is_alphanumeric() || chars[i].value == '_';
+    let part = |i: usize| {
+        let c = chars[i].value;
+        c.is_alphanumeric() || c == '_' || c == '\u{200C}'
+    };
     if !part(index) {
         return (index, index);
     }
@@ -100,11 +190,14 @@ pub(crate) fn word(chars: &[Char], index: usize) -> (usize, usize) {
     (a, b)
 }
 
+/// Returns selected text in logical Unicode order, normalizing any shaped
+/// Arabic/Persian presentation-form glyphs stored in the PDF.
 pub(crate) fn text(chars: &[Char]) -> String {
     chars
         .iter()
         .map(|c| c.value)
         .filter(|c| !matches!(c, '\r' | '\0'))
+        .map(normalize_presentation_form)
         .collect()
 }
 
@@ -115,6 +208,9 @@ pub(crate) fn utf16le(bytes: &[u8]) -> String {
         .take_while(|u| *u != 0)
         .collect();
     String::from_utf16_lossy(&units)
+        .chars()
+        .map(normalize_presentation_form)
+        .collect()
 }
 
 /// Entries to keep at most; damaged files can have endless outlines.
@@ -181,9 +277,53 @@ mod tests {
     }
 
     #[test]
+    fn search_normalizes_persian_and_arabic_variants() {
+        // Arabic ك and ي in PDF text should match Persian ک and ی query and vice versa.
+        let chars = page("كتاب يك");
+        assert_eq!(find(&chars, "کتاب"), vec![(0, 3)]);
+        assert_eq!(find(&chars, "یک"), vec![(5, 6)]);
+
+        let persian = page("می\u{200C}شود");
+        assert_eq!(find(&persian, "می شود"), vec![(0, 5)]);
+    }
+
+    #[test]
     fn a_match_over_two_lines_has_two_boxes() {
         assert_eq!(line_boxes(&page("ab\ncd")).len(), 2);
         assert_eq!(line_boxes(&page("abcd")).len(), 1);
+    }
+
+    #[test]
+    fn rtl_characters_on_same_line_merge_into_one_box() {
+        let chars = vec![
+            Char {
+                value: 'س',
+                area: Some(PdfBox { left: 0.50, top: 0.10, right: 0.52, bottom: 0.12 }),
+            },
+            Char {
+                value: 'ل',
+                area: Some(PdfBox { left: 0.48, top: 0.10, right: 0.50, bottom: 0.12 }),
+            },
+            Char {
+                value: 'ا',
+                area: Some(PdfBox { left: 0.46, top: 0.10, right: 0.48, bottom: 0.12 }),
+            },
+            Char {
+                value: 'م',
+                area: Some(PdfBox { left: 0.44, top: 0.10, right: 0.46, bottom: 0.12 }),
+            },
+        ];
+        let boxes = line_boxes(&chars);
+        assert_eq!(boxes.len(), 1);
+        assert!((boxes[0].left - 0.44).abs() < 1e-5);
+        assert!((boxes[0].right - 0.52).abs() < 1e-5);
+    }
+
+    #[test]
+    fn presentation_forms_normalize_for_copy_and_outline() {
+        // Isolated/final/initial forms for کتاب
+        let chars = page("\u{FED9}\u{FE98}\u{FE8E}\u{FE8F}");
+        assert_eq!(text(&chars), "کتاب");
     }
 
     #[test]

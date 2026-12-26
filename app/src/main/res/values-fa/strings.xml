@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Common -->
+    <string name="app_name">Files</string>
+    <string name="action_back">بازگشت</string>
+    <string name="action_cancel">لغو</string>
+    <string name="action_ok">تأیید</string>
+    <string name="action_close">بستن</string>
+    <string name="action_copy">کپی</string>
+    <string name="action_move">انتقال</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_rename">تغییر نام</string>
+    <string name="action_share">اشتراک‌گذاری</string>
+    <string name="action_more">بیشتر</string>
+    <string name="action_restore">بازیابی</string>
+    <string name="action_delete_forever">حذف همیشگی</string>
+    <string name="action_paste">چسباندن</string>
+    <string name="action_open">باز کردن</string>
+    <string name="action_open_with">باز کردن با…</string>
+    <string name="action_open_with_short">باز کردن با</string>
+    <string name="action_compress">فشرده‌سازی</string>
+    <string name="action_details">جزئیات</string>
+    <string name="action_extract_here">استخراج در همین‌جا</string>
+    <string name="action_extract_to_folder">استخراج در پوشه</string>
+    <string name="action_create">ایجاد</string>
+    <string name="action_go">برو</string>
+    <string name="action_search">جستجو</string>
+    <string name="action_settings">تنظیمات</string>
+    <string name="action_sort">مرتب‌سازی</string>
+    <string name="action_new_folder">پوشه جدید</string>
+    <string name="action_select_all">انتخاب همه</string>
+    <string name="action_stop_selecting">لغو انتخاب</string>
+    <string name="action_show_as_list">نمایش فهرستی</string>
+    <string name="action_show_as_grid">نمایش شبکه‌ای</string>
+    <string name="action_selected">انتخاب شده</string>
+    <string name="action_clear_cache">پاک‌سازی حافظه پنهان</string>
+    <string name="action_allow_access">اجازه دسترسی</string>
+    <string name="action_empty_trash">خالی کردن سطل زباله</string>
+    <string name="action_previous">قبلی</string>
+    <string name="action_next">بعدی</string>
+
+    <!-- Permission screen -->
+    <string name="permission_message">برای مرور فایل‌ها، اجازه دسترسی به حافظه را بدهید.</string>
+
+    <!-- Home screen -->
+    <string name="home_title">فایل‌های من</string>
+    <string name="home_categories">دسته‌بندی‌ها</string>
+    <string name="home_storage">حافظه</string>
+    <string name="internal_storage">حافظه داخلی</string>
+    <string name="storage_used_of">%1$s استفاده شده از %2$s</string>
+    <string name="version_label">نسخه %1$s</string>
+
+    <!-- Categories -->
+    <string name="category_recent">فایل‌های اخیر</string>
+    <string name="category_images">تصاویر</string>
+    <string name="category_videos">ویدیوها</string>
+    <string name="category_audio">فایل‌های صوتی</string>
+    <string name="category_documents">اسناد</string>
+    <string name="category_downloads">دانلودها</string>
+    <string name="category_apks">فایل‌های نصبی</string>
+    <string name="category_trash">سطل زباله</string>
+
+    <!-- Lists & Selection -->
+    <string name="selected_count">%1$d مورد انتخاب شده</string>
+    <string name="items_count">%1$d مورد</string>
+    <string name="folder_empty">این پوشه خالی است</string>
+    <string name="no_files_found">فایلی پیدا نشد</string>
+    <string name="cannot_open_list">امکان باز کردن این فهرست نیست</string>
+    <string name="paste_open_folder">برای چسباندن، یک پوشه باز کنید</string>
+    <string name="paste_move_label">انتقال: %1$s</string>
+    <string name="paste_copy_label">کپی: %1$s</string>
+
+    <!-- Sort -->
+    <string name="sort_name">نام</string>
+    <string name="sort_date">تاریخ</string>
+    <string name="sort_size">حجم</string>
+    <string name="sort_type">نوع</string>
+    <string name="sort_ascending">صعودی</string>
+    <string name="sort_descending">نزولی</string>
+    <string name="sort_folders_first">پوشه‌ها در ابتدا</string>
+    <string name="show_hidden_files">نمایش فایل‌های پنهان</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_rename_title">تغییر نام</string>
+    <string name="dialog_new_folder_title">پوشه جدید</string>
+    <string name="dialog_name_label">نام</string>
+    <string name="dialog_move_to_trash">آیا %1$s به سطل زباله منتقل شود؟</string>
+    <string name="dialog_move_to_trash_action">انتقال به سطل زباله</string>
+    <string name="dialog_error_title">خطا</string>
+    <string name="dialog_name_exists_title">این نام از قبل وجود دارد</string>
+    <string name="dialog_name_exists_message">برخی نام‌ها در این پوشه وجود دارند. بازنویسی، آن موارد را به‌طور کامل جایگزین می‌کند، از جمله تمام محتویات درون پوشه‌ها.</string>
+    <string name="dialog_overwrite_all">بازنویسی همه</string>
+    <string name="dialog_keep_both">نگه‌داشتن هر دو</string>
+    <string name="progress_percent_detail">%1$d%% · %2$s از %3$s</string>
+
+    <!-- File operations & Notifications -->
+    <string name="op_renaming">در حال تغییر نام…</string>
+    <string name="op_creating_folder">در حال ایجاد پوشه…</string>
+    <string name="op_moving">در حال انتقال…</string>
+    <string name="op_copying">در حال کپی…</string>
+    <string name="op_moving_to_trash">در حال انتقال به سطل زباله…</string>
+    <string name="op_compressing">در حال فشرده‌سازی…</string>
+    <string name="op_extracting">در حال استخراج…</string>
+    <string name="op_restoring">در حال بازیابی…</string>
+    <string name="op_deleting">در حال حذف…</string>
+    <string name="op_emptying_trash">در حال خالی کردن سطل زباله…</string>
+    <string name="op_cancelling">در حال لغو…</string>
+    <string name="op_finishing">در حال پایان…</string>
+    <string name="op_already_running">عملیات دیگری در حال اجرا است. پس از پایان آن دوباره تلاش کنید.</string>
+    <string name="op_cancelled">لغو شد.</string>
+    <string name="op_cancelled_kept">لغو شد. موارد تمام‌شده نگه داشته شدند.</string>
+    <string name="op_cancelled_short">لغو شد</string>
+    <string name="op_done">انجام شد</string>
+    <string name="op_finished_with_errors">با خطا به پایان رسید</string>
+    <string name="op_failed">عملیات ناموفق بود</string>
+    <string name="op_failed_short">ناموفق</string>
+    <string name="op_failures_header">%1$d مورد رد شد یا ناموفق بود:
+%2$s</string>
+    <string name="op_failures_more">
+…و %1$d مورد دیگر</string>
+    <string name="notification_channel_operations">عملیات فایل‌ها</string>
+
+    <!-- Open / Share errors -->
+    <string name="error_file_not_found">فایل پیدا نشد</string>
+    <string name="error_no_app_receive">هیچ برنامه‌ای نمی‌تواند این فایل‌ها را دریافت کند</string>
+    <string name="error_no_app_open">هیچ برنامه‌ای نمی‌تواند این فایل را باز کند</string>
+    <string name="error_no_browser">هیچ مرورگری نمی‌تواند این پیوند را باز کند</string>
+    <string name="error_cannot_share">امکان اشتراک‌گذاری نیست. تعداد فایل‌های کمتری انتخاب کنید.</string>
+    <string name="error_cannot_open_file">امکان باز کردن این فایل نیست</string>
+    <string name="error_media_index">فهرست رسانه در دسترس نیست</string>
+
+    <!-- Trash -->
+    <string name="trash_empty">سطل زباله خالی است</string>
+    <string name="trash_cannot_open">امکان باز کردن سطل زباله نیست</string>
+    <string name="trash_detail">از %1$s
+حذف شده در %2$s، %3$s</string>
+    <string name="trash_delete_confirm">آیا %1$s برای همیشه حذف شود؟ این کار قابل بازگشت نیست</string>
+    <string name="trash_empty_confirm">آیا همه موارد سطل زباله حذف شوند؟ این کار قابل بازگشت نیست</string>
+
+    <!-- Search -->
+    <string name="search_placeholder">جستجو بر اساس نام</string>
+    <string name="search_this_folder">این پوشه</string>
+    <string name="search_all_storage">کل حافظه</string>
+    <string name="search_searching">در حال جستجو…</string>
+    <string name="search_type_to_search">برای جستجو تایپ کنید</string>
+    <string name="search_no_matches">نتیجه‌ای پیدا نشد</string>
+    <string name="search_failed">جستجو ناموفق بود</string>
+    <string name="search_truncated">فقط %1$d نتیجه اول نمایش داده می‌شود. برای محدود کردن، بیشتر تایپ کنید.</string>
+    <string name="search_one_result">1 نتیجه</string>
+    <string name="search_results_count">%1$d نتیجه</string>
+
+    <!-- Details -->
+    <string name="details_name">نام</string>
+    <string name="details_path">مسیر</string>
+    <string name="details_type">نوع</string>
+    <string name="details_size">حجم</string>
+    <string name="details_contains">محتویات</string>
+    <string name="details_modified">تاریخ تغییر</string>
+    <string name="details_dimensions">ابعاد</string>
+    <string name="details_duration">مدت‌زمان</string>
+    <string name="details_folder">پوشه</string>
+    <string name="details_file_no_ext">فایل (بدون پسوند)</string>
+    <string name="details_file_ext">فایل ‎.%1$s</string>
+    <string name="details_file_ext_mime">فایل ‎.%1$s (%2$s)</string>
+    <string name="details_size_bytes">%1$s (%2$d بایت)</string>
+    <string name="details_size_at_least">حداقل %1$s</string>
+    <string name="details_calculating">در حال محاسبه…</string>
+    <string name="details_cannot_read_folder">امکان خواندن این پوشه نیست</string>
+    <string name="details_contains_value">%1$d مورد (فایل‌ها: %2$d، پوشه‌ها: %3$d)</string>
+
+    <!-- Settings -->
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_section_language">زبان</string>
+    <string name="settings_lang_system">پیش‌فرض سیستم</string>
+    <string name="settings_lang_english">English</string>
+    <string name="settings_lang_persian">فارسی</string>
+    <string name="settings_section_theme">پوسته</string>
+    <string name="theme_system">پیش‌فرض سیستم</string>
+    <string name="theme_light">روشن</string>
+    <string name="theme_dark">تیره</string>
+    <string name="settings_section_files">فایل‌ها</string>
+    <string name="settings_section_default_sort">مرتب‌سازی پیش‌فرض</string>
+    <string name="settings_sort_note">هنوز انتخاب نشده است: پوشه‌ها و جستجو بر اساس نام مرتب می‌شوند؛ فایل‌های اخیر، دسته‌بندی‌ها و سطل زباله جدیدترین موارد را نشان می‌دهند.</string>
+    <string name="settings_section_trash_auto">خالی کردن خودکار سطل زباله</string>
+    <string name="settings_trash_note">هنگام اجرای برنامه بررسی می‌شود. موارد قدیمی‌تر برای همیشه حذف می‌شوند.</string>
+    <string name="trash_never">هرگز</string>
+    <string name="trash_7_days">پس از 7 روز</string>
+    <string name="trash_30_days">پس از 30 روز</string>
+    <string name="settings_section_storage">حافظه</string>
+    <string name="settings_thumbnail_cache">حافظه پنهان پیش‌نمایش‌ها</string>
+    <string name="settings_counting">در حال شمارش…</string>
+    <string name="settings_section_about">درباره برنامه</string>
+    <string name="settings_about_app_name">نام برنامه</string>
+    <string name="settings_about_version">نسخه</string>
+    <string name="settings_about_version_unknown">نامشخص</string>
+    <string name="settings_about_package">نام بسته</string>
+    <string name="settings_about_built_with">ساخته شده با</string>
+    <string name="settings_about_built_with_value">هسته Rust + رابط Jetpack Compose</string>
+    <string name="settings_about_source">کد منبع</string>
+
+    <!-- PDF viewer -->
+    <string name="pdf_password_title">رمز عبور</string>
+    <string name="pdf_wrong_password">رمز عبور اشتباه است</string>
+    <string name="pdf_cannot_open">امکان باز کردن این PDF نیست</string>
+    <string name="pdf_no_file">فایلی انتخاب نشده است</string>
+    <string name="pdf_contents">فهرست مطالب</string>
+    <string name="pdf_search_placeholder">جستجو در PDF</string>
+    <string name="pdf_close_search">بستن جستجو</string>
+    <string name="pdf_match_of">%1$d از %2$d</string>
+    <string name="pdf_scan_progress"> (%1$d از %2$d صفحه)</string>
+    <string name="pdf_dark_mode">حالت مطالعه تیره</string>
+    <string name="pdf_light_mode">حالت مطالعه روشن</string>
+    <string name="pdf_jump_to_page">رفتن به صفحه</string>
+    <string name="pdf_jump_hint">1 تا %1$d</string>
+    <string name="pdf_copy_label">متن PDF</string>
+    <string name="pdf_copy_too_large">امکان کپی این مقدار متن نیست</string>
+    <string name="pdf_no_app">هیچ برنامه‌ای نمی‌تواند این فایل را باز کند</string>
+</resources>

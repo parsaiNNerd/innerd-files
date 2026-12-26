@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.parsainnerd.filemanager.core.SortKey
@@ -39,8 +40,8 @@ fun SettingsScreen(onBack: () -> Unit) {
         bottomBar = { BottomBars {} },
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                title = { Text(stringResource(R.string.settings_title)) },
+                navigationIcon = { BackButton(onBack) },
             )
         },
     ) { padding ->
@@ -51,62 +52,84 @@ fun SettingsScreen(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = padding.calculateBottomPadding()),
         ) {
-            Section("Theme")
-            ThemeMode.values().forEach { mode ->
-                Choice(mode.label, mode == Prefs.theme) { Prefs.chooseTheme(mode) }
+            Section(stringResource(R.string.settings_section_language))
+            AppLanguage.values().forEach { lang ->
+                Choice(stringResource(lang.labelRes), lang == Prefs.language) {
+                    Prefs.chooseLanguage(lang)
+                }
             }
 
             HorizontalDivider()
-            Section("Files")
-            Toggle("Show hidden files", Prefs.showHidden) { Prefs.toggleHidden() }
+            Section(stringResource(R.string.settings_section_theme))
+            ThemeMode.values().forEach { mode ->
+                Choice(stringResource(mode.labelRes), mode == Prefs.theme) {
+                    Prefs.chooseTheme(mode)
+                }
+            }
 
             HorizontalDivider()
-            Section("Default sort")
+            Section(stringResource(R.string.settings_section_files))
+            Toggle(stringResource(R.string.show_hidden_files), Prefs.showHidden) {
+                Prefs.toggleHidden()
+            }
+
+            HorizontalDivider()
+            Section(stringResource(R.string.settings_section_default_sort))
             if (sort == null) {
-                Note(
-                    "Nothing chosen yet: folders and search sort by name; " +
-                        "Recent, categories and trash show the newest first.",
-                )
+                Note(stringResource(R.string.settings_sort_note))
             }
             listOf(
-                SortKey.NAME to "Name",
-                SortKey.DATE to "Date",
-                SortKey.SIZE to "Size",
-                SortKey.TYPE to "Type",
-            ).forEach { (key, label) ->
-                Choice(label, sort?.key == key) { Prefs.choose(base.copy(key = key)) }
+                SortKey.NAME to R.string.sort_name,
+                SortKey.DATE to R.string.sort_date,
+                SortKey.SIZE to R.string.sort_size,
+                SortKey.TYPE to R.string.sort_type,
+            ).forEach { (key, labelRes) ->
+                Choice(stringResource(labelRes), sort?.key == key) {
+                    Prefs.choose(base.copy(key = key))
+                }
             }
             Spacer(Modifier.height(8.dp))
-            Choice("Ascending", sort?.ascending == true) {
+            Choice(stringResource(R.string.sort_ascending), sort?.ascending == true) {
                 Prefs.choose(base.copy(ascending = true))
             }
-            Choice("Descending", sort?.ascending == false) {
+            Choice(stringResource(R.string.sort_descending), sort?.ascending == false) {
                 Prefs.choose(base.copy(ascending = false))
             }
-            Toggle("Folders first", base.foldersFirst) { on ->
+            Toggle(stringResource(R.string.sort_folders_first), base.foldersFirst) { on ->
                 Prefs.choose(base.copy(foldersFirst = on))
             }
 
             HorizontalDivider()
-            Section("Empty trash automatically")
-            Note("Checked when the app starts. Older items are deleted forever.")
-            listOf(0 to "Never", 7 to "After 7 days", 30 to "After 30 days")
-                .forEach { (days, label) ->
-                    Choice(label, days == Prefs.trashDays) { Prefs.chooseTrashDays(days) }
+            Section(stringResource(R.string.settings_section_trash_auto))
+            Note(stringResource(R.string.settings_trash_note))
+            listOf(
+                0 to R.string.trash_never,
+                7 to R.string.trash_7_days,
+                30 to R.string.trash_30_days,
+            ).forEach { (days, labelRes) ->
+                Choice(stringResource(labelRes), days == Prefs.trashDays) {
+                    Prefs.chooseTrashDays(days)
                 }
+            }
 
             HorizontalDivider()
-            Section("Storage")
+            Section(stringResource(R.string.settings_section_storage))
             ThumbnailCacheRow()
 
             HorizontalDivider()
-            Section("About")
-            Info("App name", "Files")
-            Info("Version", version ?: "Unknown")
-            Info("Package name", context.packageName)
-            Info("Built with", "Rust backend + Jetpack Compose")
+            Section(stringResource(R.string.settings_section_about))
+            Info(stringResource(R.string.settings_about_app_name), stringResource(R.string.app_name))
+            Info(
+                stringResource(R.string.settings_about_version),
+                version ?: stringResource(R.string.settings_about_version_unknown),
+            )
+            Info(stringResource(R.string.settings_about_package), context.packageName)
+            Info(
+                stringResource(R.string.settings_about_built_with),
+                stringResource(R.string.settings_about_built_with_value),
+            )
             ListItem(
-                headlineContent = { Text("Source code") },
+                headlineContent = { Text(stringResource(R.string.settings_about_source)) },
                 supportingContent = {
                     Text(PROJECT, color = MaterialTheme.colorScheme.primary)
                 },
@@ -116,7 +139,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                             Intent(Intent.ACTION_VIEW, Uri.parse("https://$PROJECT")),
                         )
                     } catch (e: Exception) {
-                        FileOps.error = "No browser can open this link"
+                        FileOps.error = context.getString(R.string.error_no_browser)
                     }
                 },
             )
@@ -126,26 +149,30 @@ fun SettingsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun ThumbnailCacheRow() {
-    val context = LocalContext.current.applicationContext
+    val context = LocalContext.current
+    val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
     var cleared by remember { mutableStateOf(0) }
     val size by produceState<Long?>(null, cleared) {
-        value = withContext(Dispatchers.IO) { ThumbnailDisk.size(context) }
+        value = withContext(Dispatchers.IO) { ThumbnailDisk.size(appContext) }
     }
     ListItem(
-        headlineContent = { Text("Thumbnail cache") },
+        headlineContent = { Text(stringResource(R.string.settings_thumbnail_cache)) },
         supportingContent = {
-            Text(size?.let { Formatter.formatShortFileSize(context, it) } ?: "Counting…")
+            Text(
+                size?.let { Formatter.formatShortFileSize(appContext, it) }
+                    ?: stringResource(R.string.settings_counting),
+            )
         },
         trailingContent = {
             TextButton(
                 onClick = {
                     scope.launch {
-                        withContext(Dispatchers.IO) { clearThumbnails(context) }
+                        withContext(Dispatchers.IO) { clearThumbnails(appContext) }
                         cleared++
                     }
                 },
-            ) { Text("Clear cache") }
+            ) { Text(stringResource(R.string.action_clear_cache)) }
         },
     )
 }

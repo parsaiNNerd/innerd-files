@@ -41,7 +41,7 @@ class OperationService : Service() {
             return START_NOT_STICKY
         }
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "File operations", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, localizedContext(this).getString(R.string.notification_channel_operations), NotificationManager.IMPORTANCE_LOW),
         )
         manager.cancel(RESULT_ID)
         val first = running(FileOps.operation)
@@ -107,8 +107,8 @@ class OperationService : Service() {
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(
                 when {
-                    operation == null -> "Finishing…"
-                    operation.cancelling -> "Cancelling…"
+                    operation == null -> localizedContext(this).getString(R.string.op_finishing)
+                    operation.cancelling -> localizedContext(this).getString(R.string.op_cancelling)
                     percent == null -> operation.label
                     else -> "${operation.label} $percent%"
                 },
@@ -128,7 +128,7 @@ class OperationService : Service() {
                 PendingIntent.FLAG_IMMUTABLE,
             )
             builder.addAction(
-                Notification.Action.Builder(null, "Cancel", cancel).build(),
+                Notification.Action.Builder(null, localizedContext(this).getString(R.string.action_cancel), cancel).build(),
             )
         }
         return builder.build()

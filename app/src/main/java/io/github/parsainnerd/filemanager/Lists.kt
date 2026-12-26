@@ -1,5 +1,6 @@
 package io.github.parsainnerd.filemanager
 
+import android.content.Context
 import android.os.Environment
 import android.text.format.Formatter
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -23,8 +24,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -32,11 +35,11 @@ import io.github.parsainnerd.filemanager.core.FileEntry
 import io.github.parsainnerd.filemanager.core.SortKey
 import io.github.parsainnerd.filemanager.core.SortOrder
 
-/** "Internal storage/Download" for the folder that holds [path]. */
-fun folderLabel(path: String): String =
+/** "Internal storage/Download" (localized) for the folder that holds [path]. */
+fun folderLabel(context: Context, path: String): String =
     path.substringBeforeLast('/').replaceFirst(
         Environment.getExternalStorageDirectory().absolutePath,
-        "Internal storage",
+        context.getString(R.string.internal_storage),
     )
 
 /** Long-press selects the item, or toggles it while selecting. */
@@ -102,8 +105,20 @@ fun ItemRow(
             leadingContent = {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { leading() }
             },
-            headlineContent = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(detail) },
+            headlineContent = {
+                Text(
+                    name,
+                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            supportingContent = {
+                Text(
+                    detail,
+                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                )
+            },
             trailingContent = if (selected == null) {
                 null
             } else {
@@ -129,13 +144,20 @@ private fun isZip(entry: FileEntry) =
 private fun ZipDialog(entry: FileEntry, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val choices: List<Pair<String, () -> Unit>> = listOf(
-        "Extract here" to { FileOps.extract(entry, toFolder = false) },
-        "Extract to folder" to { FileOps.extract(entry, toFolder = true) },
-        "Open with..." to { openFile(context, entry.path, chooser = true) },
+        stringResource(R.string.action_extract_here) to { FileOps.extract(entry, toFolder = false) },
+        stringResource(R.string.action_extract_to_folder) to { FileOps.extract(entry, toFolder = true) },
+        stringResource(R.string.action_open_with) to { openFile(context, entry.path, chooser = true) },
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = {
+            Text(
+                entry.name,
+                style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         text = {
             Column {
                 choices.forEach { (label, action) ->
@@ -154,7 +176,9 @@ private fun ZipDialog(entry: FileEntry, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
     )
 }
 
@@ -167,9 +191,10 @@ fun FileActionDialogs(actions: FileActions) {
         }
     }
     actions.deleting?.let { items ->
+        val label = items.singleOrNull()?.name ?: stringResource(R.string.items_count, items.size)
         ConfirmDialog(
-            "Move ${items.singleOrNull()?.name ?: "${items.size} items"} to trash?",
-            "Move to trash",
+            stringResource(R.string.dialog_move_to_trash, label),
+            stringResource(R.string.dialog_move_to_trash_action),
             onDismiss = { actions.deleting = null },
         ) { FileOps.trash(items) }
     }
@@ -253,7 +278,9 @@ fun FileItems(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                textDirection = TextDirection.Content,
+                            ),
                         )
                     }
                 }
@@ -266,7 +293,7 @@ fun FileItems(
             contentPadding = PaddingValues(bottom = bottomPadding),
         ) {
             items(entries, key = { it.path }) { entry ->
-                val date = formatDate(entry.modifiedUnixSeconds)
+                val date = formatDate(entry.modifiedUnixSeconds, context)
                 val info =
                     if (entry.isDir) date
                     else "${Formatter.formatShortFileSize(context, entry.sizeBytes.toLong())}, $date"
@@ -280,7 +307,7 @@ fun FileItems(
                         )
                     },
                     name = entry.name,
-                    detail = if (showFolder) "${folderLabel(entry.path)}\n$info" else info,
+                    detail = if (showFolder) "${folderLabel(context, entry.path)}\n$info" else info,
                     selected = selection?.contains(entry.path),
                     onClick = { tap(entry) },
                 )
@@ -304,12 +331,17 @@ class BarAction(
 @Composable
 fun SelectionBar(count: Int, onSelectAll: () -> Unit, canSelectAll: Boolean = true) {
     TopAppBar(
-        title = { Text("$count selected") },
+        title = { Text(stringResource(R.string.selected_count, count)) },
         navigationIcon = {
-            ToolbarButton(R.drawable.ic_close, "Stop selecting") { FileOps.selection = null }
+            ToolbarButton(
+                R.drawable.ic_close,
+                stringResource(R.string.action_stop_selecting),
+            ) { FileOps.selection = null }
         },
         actions = {
-            TextButton(onClick = onSelectAll, enabled = canSelectAll) { Text("Select all") }
+            TextButton(onClick = onSelectAll, enabled = canSelectAll) {
+                Text(stringResource(R.string.action_select_all))
+            }
         },
     )
 }
@@ -374,26 +406,28 @@ fun FileActionBar(entries: List<FileEntry>, actions: FileActions) {
                     },
                 )
             }
-            item("Compress") { FileOps.compress(chosen) }
-            item("Details", enabled = single != null) { actions.details = single }
+            item(stringResource(R.string.action_compress)) { FileOps.compress(chosen) }
+            item(stringResource(R.string.action_details), enabled = single != null) {
+                actions.details = single
+            }
             if (file != null) {
                 // Tapping a zip offers the extract choices, so it has no "Open".
                 if (isZip(file)) {
-                    item("Extract here") {
+                    item(stringResource(R.string.action_extract_here)) {
                         FileOps.selection = null
                         FileOps.extract(file, toFolder = false)
                     }
-                    item("Extract to folder") {
+                    item(stringResource(R.string.action_extract_to_folder)) {
                         FileOps.selection = null
                         FileOps.extract(file, toFolder = true)
                     }
                 } else {
-                    item("Open") {
+                    item(stringResource(R.string.action_open)) {
                         FileOps.selection = null
                         openFile(context, file.path)
                     }
                 }
-                item("Open with...") {
+                item(stringResource(R.string.action_open_with)) {
                     FileOps.selection = null
                     openFile(context, file.path, chooser = true)
                 }
@@ -403,17 +437,35 @@ fun FileActionBar(entries: List<FileEntry>, actions: FileActions) {
 
     ActionBar(
         listOf(
-            BarAction("Copy", R.drawable.ic_action_copy) { FileOps.hold(chosen, cut = false) },
-            BarAction("Move", R.drawable.ic_action_move) { FileOps.hold(chosen, cut = true) },
-            BarAction("Delete", R.drawable.ic_action_delete) { actions.deleting = chosen },
-            BarAction("Rename", R.drawable.ic_action_rename, single != null) {
+            BarAction(stringResource(R.string.action_copy), R.drawable.ic_action_copy) {
+                FileOps.hold(chosen, cut = false)
+            },
+            BarAction(stringResource(R.string.action_move), R.drawable.ic_action_move) {
+                FileOps.hold(chosen, cut = true)
+            },
+            BarAction(stringResource(R.string.action_delete), R.drawable.ic_action_delete) {
+                actions.deleting = chosen
+            },
+            BarAction(
+                stringResource(R.string.action_rename),
+                R.drawable.ic_action_rename,
+                single != null,
+            ) {
                 actions.renaming = single
             },
             // Folders cannot be shared.
-            BarAction("Share", R.drawable.ic_action_share, chosen.none { it.isDir }) {
+            BarAction(
+                stringResource(R.string.action_share),
+                R.drawable.ic_action_share,
+                chosen.none { it.isDir },
+            ) {
                 shareFiles(context, chosen.map { it.path })
             },
-            BarAction("More", R.drawable.ic_action_more, menu = moreMenu) { moreOpen = true },
+            BarAction(
+                stringResource(R.string.action_more),
+                R.drawable.ic_action_more,
+                menu = moreMenu,
+            ) { moreOpen = true },
         ),
     )
 }
@@ -425,49 +477,50 @@ fun FileActionBar(entries: List<FileEntry>, actions: FileActions) {
 @Composable
 fun SortButton(current: SortOrder, hiddenToggle: Boolean = false) {
     var open by remember { mutableStateOf(false) }
+    val selectedDesc = stringResource(R.string.action_selected)
     fun mark(on: Boolean): @Composable () -> Unit = {
-        if (on) Icon(painterResource(R.drawable.ic_check), contentDescription = "Selected")
+        if (on) Icon(painterResource(R.drawable.ic_check), contentDescription = selectedDesc)
     }
     Box {
-        ToolbarButton(R.drawable.ic_sort, "Sort") { open = true }
+        ToolbarButton(R.drawable.ic_sort, stringResource(R.string.action_sort)) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             fun pick(order: SortOrder) {
                 open = false
                 Prefs.choose(order)
             }
             listOf(
-                SortKey.NAME to "Name",
-                SortKey.DATE to "Date",
-                SortKey.SIZE to "Size",
-                SortKey.TYPE to "Type",
-            ).forEach { (key, label) ->
+                SortKey.NAME to R.string.sort_name,
+                SortKey.DATE to R.string.sort_date,
+                SortKey.SIZE to R.string.sort_size,
+                SortKey.TYPE to R.string.sort_type,
+            ).forEach { (key, labelRes) ->
                 DropdownMenuItem(
-                    text = { Text(label) },
+                    text = { Text(stringResource(labelRes)) },
                     leadingIcon = mark(current.key == key),
                     onClick = { pick(current.copy(key = key)) },
                 )
             }
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("Ascending") },
-                    leadingIcon = mark(current.ascending),
+                text = { Text(stringResource(R.string.sort_ascending)) },
+                leadingIcon = mark(current.ascending),
                 onClick = { pick(current.copy(ascending = true)) },
             )
             DropdownMenuItem(
-                text = { Text("Descending") },
-                    leadingIcon = mark(!current.ascending),
+                text = { Text(stringResource(R.string.sort_descending)) },
+                leadingIcon = mark(!current.ascending),
                 onClick = { pick(current.copy(ascending = false)) },
             )
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("Folders first") },
-                    leadingIcon = mark(current.foldersFirst),
+                text = { Text(stringResource(R.string.sort_folders_first)) },
+                leadingIcon = mark(current.foldersFirst),
                 onClick = { pick(current.copy(foldersFirst = !current.foldersFirst)) },
             )
             if (hiddenToggle) {
                 HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text("Show hidden files") },
+                    text = { Text(stringResource(R.string.show_hidden_files)) },
                     leadingIcon = mark(Prefs.showHidden),
                     onClick = {
                         open = false

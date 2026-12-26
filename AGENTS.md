@@ -200,6 +200,12 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Added now, **never compiled** (no Rust or Android toolchain where it was written), not tested: built-in PDF viewer. Rust: `pdf.rs` (Pdfium via `pdfium-render` =0.9.8, raw bindings; one global lock), `pdf_text.rs` (search, selection, outline; unit tests not yet run). Kotlin: `PdfActivity.kt` (VIEW intent, password, errors), `PdfViewer.kt` (bars, search, contents), `PdfPages.kt` (gestures, tiles, bitmap cache). Text selection stays within one page.
 - libpdfium.so: bblanchon/pdfium-binaries `chromium/8179` arm64, downloaded by the Gradle task `fetchPdfium`, SHA-256 checked. Adds about 7 MB to the APK (estimate).
 - `Cargo.lock` does not list the new crates yet. CI runs `cargo fetch` first. Locally run `cargo fetch` in `rust/` once, then commit `Cargo.lock` (the workflow step can then be removed).
+- Added now, not yet built in CI or tested on the phone: full Persian (Farsi) language support + RTL for the whole app and PDF viewer.
+  - String resources: `values/strings.xml` (English default) and `values-fa/strings.xml` (Persian). All UI strings moved to Android string resources.
+  - Settings: Language choice (`System / English / فارسی`) stored in `Prefs.language` (`AppLanguage`) and applied live via `ProvideAppLocale` (`LocalContext`, `LocalConfiguration`, `LocalLayoutDirection`) without reinstall.
+  - RTL: `android:supportsRtl="true"` in manifest, `ic_back.xml` auto-mirrored back arrow, `TextDirection.Content` for Persian/Arabic file names and outline titles (paths stay `TextDirection.Ltr`). Dates use Gregorian format with localized month names and Western digits (0–9) for consistency.
+  - Font: uses system font (no bundled Vazirmatn) to keep APK size minimal; Xiaomi/MIUI/HyperOS and modern Android render Persian well.
+  - PDF viewer (`rust/src/pdf_text.rs`): search normalizes Persian/Arabic variants (`ی`/`ي`/`ى` -> `ی`, `ک`/`ك` -> `ک`, `ة` -> `ه`, `آ`/`أ`/`إ` -> `ا`), ignores diacritics/tatweel, folds ZWNJ to space, normalizes presentation forms in copied text and outline titles, and merges RTL `line_boxes` symmetrically. New Rust unit tests added; not yet run in this environment (no Rust/Android toolchain here).
 - Next step: push, fix any build errors from the Actions log, then test PDFs: 200-page scan, large drawing, password, damaged file, open from another app.
 - Still to check from the last version: last item above the buttons (gesture and 3-button) in folders, categories, search, trash, homepage; keyboard in search; selection, trash and paste bars; icons in light and dark.
 
@@ -240,3 +246,5 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
   whole document, select and copy text, jump to any page, use the table of
   contents, switch to dark reading, and open password-protected files. Other
   apps can open their PDFs with Files too.
+- 2026-12-26: Full Persian (Farsi) language support and RTL layout across the entire app and PDF viewer, with a Language setting (System / English / فارسی) that applies immediately without reinstalling. PDF search now matches Persian and Arabic letter variants (ی/ي and ک/ك), copies text in logical order, and handles RTL highlights and outlines.
+  پشتیبانی کامل از زبان فارسی و چیدمان راست‌به‌چپ (RTL) در کل برنامه و نمایشگر PDF اضافه شد؛ شامل تنظیم زبان، جستجوی هوشمند فارسی (ی/ي و ک/ك) و کپی صحیح متن.

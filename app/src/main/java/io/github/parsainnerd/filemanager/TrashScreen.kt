@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.parsainnerd.filemanager.core.TrashEntry
 import io.github.parsainnerd.filemanager.core.listTrashSorted
@@ -31,6 +32,8 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
     val chosen = entries.filter { selection?.contains(it.id) == true }.map { it.id }
     var deleting by remember { mutableStateOf<List<String>?>(null) }
     var emptying by remember { mutableStateOf(false) }
+    val restoreLabel = stringResource(R.string.action_restore)
+    val deleteForeverLabel = stringResource(R.string.action_delete_forever)
     BackHandler(enabled = selection != null) { FileOps.selection = null }
 
     Scaffold(
@@ -43,14 +46,14 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                 )
             } else {
                 TopAppBar(
-                    title = { Text("Trash") },
-                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                    title = { Text(stringResource(R.string.category_trash)) },
+                    navigationIcon = { BackButton(onBack) },
                     actions = {
                         SortButton(sort)
                         TextButton(
                             onClick = { emptying = true },
                             enabled = entries.isNotEmpty(),
-                        ) { Text("Empty trash") }
+                        ) { Text(stringResource(R.string.action_empty_trash)) }
                     },
                 )
             }
@@ -60,10 +63,10 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                 if (chosen.isNotEmpty()) {
                     ActionBar(
                         listOf(
-                            BarAction("Restore", R.drawable.ic_action_restore) {
+                            BarAction(restoreLabel, R.drawable.ic_action_restore) {
                                 FileOps.restore(chosen)
                             },
-                            BarAction("Delete forever", R.drawable.ic_action_delete) {
+                            BarAction(deleteForeverLabel, R.drawable.ic_action_delete) {
                                 deleting = chosen
                             },
                         ),
@@ -80,18 +83,18 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
             when {
                 result == null -> CircularProgressIndicator()
                 result.isFailure -> Text(
-                    result.exceptionOrNull()?.message ?: "Cannot open the trash",
+                    result.exceptionOrNull()?.message ?: stringResource(R.string.trash_cannot_open),
                     Modifier.padding(32.dp),
                 )
-                entries.isEmpty() -> Text("Trash is empty")
+                entries.isEmpty() -> Text(stringResource(R.string.trash_empty))
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
                     contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
                 ) {
                     items(entries, key = { it.id }) { entry ->
-                        val folder = folderLabel(entry.originalPath)
-                        val date = formatDate(entry.deletedUnixSeconds)
+                        val folder = folderLabel(context, entry.originalPath)
+                        val date = formatDate(entry.deletedUnixSeconds, context)
                         val size = Formatter.formatShortFileSize(context, entry.sizeBytes.toLong())
                         ItemRow(
                             key = entry.id,
@@ -104,11 +107,11 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                                 )
                             },
                             name = entry.name,
-                            detail = "From $folder\nDeleted $date, $size",
+                            detail = stringResource(R.string.trash_detail, folder, date, size),
                             selected = selection?.contains(entry.id),
                             menu = listOf(
-                                "Restore" to { FileOps.restore(listOf(entry.id)) },
-                                "Delete forever" to { deleting = listOf(entry.id) },
+                                restoreLabel to { FileOps.restore(listOf(entry.id)) },
+                                deleteForeverLabel to { deleting = listOf(entry.id) },
                             ),
                             onClick = { openMenu ->
                                 if (selection != null) FileOps.toggle(entry.id) else openMenu()
@@ -122,16 +125,17 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
 
     deleting?.let { ids ->
         val name = entries.firstOrNull { it.id == ids.singleOrNull() }?.name
+            ?: stringResource(R.string.items_count, ids.size)
         ConfirmDialog(
-            "Delete ${name ?: "${ids.size} items"} forever? This cannot be undone",
-            "Delete forever",
+            stringResource(R.string.trash_delete_confirm, name),
+            deleteForeverLabel,
             onDismiss = { deleting = null },
         ) { FileOps.deleteForever(ids) }
     }
     if (emptying) {
         ConfirmDialog(
-            "Delete everything in the trash? This cannot be undone",
-            "Empty trash",
+            stringResource(R.string.trash_empty_confirm),
+            stringResource(R.string.action_empty_trash),
             onDismiss = { emptying = false },
         ) { FileOps.emptyAll() }
     }

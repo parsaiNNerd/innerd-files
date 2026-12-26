@@ -17,8 +17,8 @@ import io.github.parsainnerd.filemanager.core.FileException
 import io.github.parsainnerd.filemanager.core.Progress
 import io.github.parsainnerd.filemanager.core.ProgressListener
 import io.github.parsainnerd.filemanager.core.compressItemsJob
-import io.github.parsainnerd.filemanager.core.deleteExpiredTrash
 import io.github.parsainnerd.filemanager.core.createFolder
+import io.github.parsainnerd.filemanager.core.deleteExpiredTrash
 import io.github.parsainnerd.filemanager.core.deleteTrashItems
 import io.github.parsainnerd.filemanager.core.emptyTrash
 import io.github.parsainnerd.filemanager.core.extractZipJob
@@ -36,8 +36,9 @@ import kotlinx.coroutines.withContext
 
 /** The items waiting to be pasted. */
 data class Clip(val paths: List<String>, val cut: Boolean) {
-    val label: String
-        get() = if (paths.size == 1) paths[0].substringAfterLast('/') else "${paths.size} items"
+    fun label(context: Context): String =
+        if (paths.size == 1) paths[0].substringAfterLast('/')
+        else context.getString(R.string.items_count, paths.size)
 }
 
 /** The hidden trash folder on internal storage. */
@@ -98,6 +99,11 @@ object FileOps {
         appContext = context.applicationContext
     }
 
+    private fun res(id: Int, vararg args: Any): String {
+        val ctx = appContext?.let { localizedContext(it) } ?: return ""
+        return if (args.isEmpty()) ctx.getString(id) else ctx.getString(id, *args)
+    }
+
     fun toggle(key: String) {
         val current = selection ?: return
         selection = if (key in current) current - key else current + key
@@ -116,7 +122,7 @@ object FileOps {
     fun rename(entry: FileEntry, newName: String) {
         val newPath = "${entry.path.substringBeforeLast('/')}/$newName"
         launchJob(
-            "Renaming…",
+            res(R.string.op_renaming),
             onDone = { if (entry.name != newName) forget(listOf(entry.path)) },
         ) {
             renameItem(entry.path, newName)
@@ -126,7 +132,7 @@ object FileOps {
 
     fun newFolder(parent: String, name: String) {
         var created: String? = null
-        launchJob("Creating folder…", onDone = { reveal = created }) {
+        launchJob(res(R.string.op_creating_folder), onDone = { reveal = created }) {
             val path = createFolder(parent, name)
             created = path
             finished(path)
@@ -137,7 +143,7 @@ object FileOps {
         val item = clip ?: return
         conflict = null
         launchJob(
-            if (item.cut) "Moving…" else "Copying…",
+            res(if (item.cut) R.string.op_moving else R.string.op_copying),
             // Keep the clipboard if nothing at all could be pasted, and keep
             // what was not moved yet after cancelling.
             onDone = {
@@ -159,30 +165,30 @@ object FileOps {
 
     fun trash(entries: List<FileEntry>) {
         val paths = entries.map { it.path }
-        launchJob("Moving to trash…", onDone = { forget(it.changed) }) {
+        launchJob(res(R.string.op_moving_to_trash), onDone = { forget(it.changed) }) {
             trashItems(paths, trashDir)
         }
     }
 
     fun compress(entries: List<FileEntry>) {
         val paths = entries.map { it.path }
-        launchJob("Compressing…", long = true) { running ->
+        launchJob(res(R.string.op_compressing), long = true) { running ->
             compressItemsJob(paths, running.token!!, listenerFor(running))
         }
     }
 
     fun extract(entry: FileEntry, toFolder: Boolean) =
-        launchJob("Extracting…", long = true) { running ->
+        launchJob(res(R.string.op_extracting), long = true) { running ->
             extractZipJob(entry.path, toFolder, running.token!!, listenerFor(running))
         }
 
     fun restore(ids: List<String>) =
-        launchJob("Restoring…") { restoreItems(ids, trashDir) }
+        launchJob(res(R.string.op_restoring)) { restoreItems(ids, trashDir) }
 
     fun deleteForever(ids: List<String>) =
-        launchJob("Deleting…") { deleteTrashItems(ids, trashDir) }
+        launchJob(res(R.string.op_deleting)) { deleteTrashItems(ids, trashDir) }
 
-    fun emptyAll() = launchJob("Emptying trash…") { emptyTrash(trashDir) }
+    fun emptyAll() = launchJob(res(R.string.op_emptying_trash)) { emptyTrash(trashDir) }
 
     /** Drops clipboard items that were renamed or moved to the trash. */
     private fun forget(gone: List<String>) {
@@ -235,7 +241,7 @@ object FileOps {
         work: (Operation) -> BatchReport,
     ) {
         if (operation != null) {
-            notice = "Another operation is still running. Try again when it has finished."
+            notice = res(R.string.op_already_running)
             return
         }
         val running = Operation(label, if (long) CancelToken() else null)
@@ -251,12 +257,18 @@ object FileOps {
                     onDone(report)
                     val failed = if (report.failures.isEmpty()) null else describe(report)
                     if (report.cancelled) {
-                        val kept = if (report.changed.isEmpty()) "" else " Finished items were kept."
-                        notice = "Cancelled.$kept" + if (failed == null) "" else "\n\n$failed"
-                        ending = "Cancelled"
+                        val head = res(
+                            if (report.changed.isEmpty()) R.string.op_cancelled
+                            else R.string.op_cancelled_kept,
+                        )
+                        notice = head + if (failed == null) "" else "\n\n$failed"
+                        ending = res(R.string.op_cancelled_short)
                     } else {
                         error = failed
-                        ending = if (failed == null) "Done" else "Finished with errors"
+                        ending = res(
+                            if (failed == null) R.string.op_done
+                            else R.string.op_finished_with_errors,
+                        )
                     }
                     rescan(report.changed)
                 },
@@ -264,8 +276,8 @@ object FileOps {
                     if (it is FileException.AlreadyExists && onExists != null) {
                         onExists()
                     } else {
-                        error = it.message ?: "The operation failed"
-                        ending = "Failed"
+                        error = it.message ?: res(R.string.op_failed)
+                        ending = res(R.string.op_failed_short)
                     }
                 },
             )
@@ -288,8 +300,8 @@ object FileOps {
     private fun describe(report: BatchReport): String {
         val shown = report.failures.take(8).joinToString("\n") { "${it.name}: ${it.message}" }
         val more = report.failures.size - 8
-        return "${report.failures.size} item(s) skipped or failed:\n$shown" +
-            if (more > 0) "\n…and $more more" else ""
+        return res(R.string.op_failures_header, report.failures.size, shown) +
+            if (more > 0) res(R.string.op_failures_more, more) else ""
     }
 
     /** Asks MediaStore to re-read these paths, then reloads the list again. */

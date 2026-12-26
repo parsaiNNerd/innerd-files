@@ -30,6 +30,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:requestLegacyExternalStorage="true"
+        android:supportsRtl="true"
         android:theme="@style/Theme.Files">
         <!-- uiMode: a theme change redraws in place instead of recreating. -->
         <activity

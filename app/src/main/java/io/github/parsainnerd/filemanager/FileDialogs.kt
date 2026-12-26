@@ -2,8 +2,6 @@ package io.github.parsainnerd.filemanager
 
 import android.os.SystemClock
 import android.text.format.Formatter
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,13 +11,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.parsainnerd.filemanager.core.ConflictPolicy
 import io.github.parsainnerd.filemanager.core.FileEntry
+import kotlinx.coroutines.delay
 
 /**
  * Bar with Paste and Cancel, shown while something is copied or cut.
@@ -28,6 +30,7 @@ import io.github.parsainnerd.filemanager.core.FileEntry
 @Composable
 fun PasteBar(folder: String?) {
     val clip = FileOps.clip ?: return
+    val context = LocalContext.current
     FloatingBar {
         Row(
             Modifier
@@ -37,19 +40,26 @@ fun PasteBar(folder: String?) {
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "${if (clip.cut) "Move" else "Copy"}: ${clip.label}",
+                    stringResource(
+                        if (clip.cut) R.string.paste_move_label else R.string.paste_copy_label,
+                        clip.label(context),
+                    ),
+                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (folder == null) {
-                    Text("Open a folder to paste", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        stringResource(R.string.paste_open_folder),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
-            TextButton(onClick = FileOps::clear) { Text("Cancel") }
+            TextButton(onClick = FileOps::clear) { Text(stringResource(R.string.action_cancel)) }
             Button(
                 onClick = { if (folder != null) FileOps.paste(folder) },
                 enabled = folder != null,
-            ) { Text("Paste") }
+            ) { Text(stringResource(R.string.action_paste)) }
         }
     }
 }
@@ -62,12 +72,13 @@ fun RenameDialog(entry: FileEntry, onDismiss: () -> Unit, onRename: (String) -> 
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rename") },
+        title = { Text(stringResource(R.string.dialog_rename_title)) },
         text = {
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it },
                 modifier = Modifier.focusRequester(focus),
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onRename(value.text) }),
@@ -75,8 +86,14 @@ fun RenameDialog(entry: FileEntry, onDismiss: () -> Unit, onRename: (String) -> 
             // Inside the dialog content, so the field exists when this runs.
             LaunchedEffect(Unit) { focus.requestFocus() }
         },
-        confirmButton = { TextButton(onClick = { onRename(value.text) }) { Text("Rename") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = { onRename(value.text) }) {
+                Text(stringResource(R.string.action_rename))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
     )
 }
 
@@ -93,7 +110,9 @@ fun ConfirmDialog(message: String, action: String, onDismiss: () -> Unit, onConf
                 },
             ) { Text(action) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
     )
 }
 
@@ -103,21 +122,28 @@ fun NewFolderDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New folder") },
+        title = { Text(stringResource(R.string.dialog_new_folder_title)) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 modifier = Modifier.focusRequester(focus),
-                label = { Text("Name") },
+                label = { Text(stringResource(R.string.dialog_name_label)) },
+                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onCreate(name) }),
             )
             LaunchedEffect(Unit) { focus.requestFocus() }
         },
-        confirmButton = { TextButton(onClick = { onCreate(name) }) { Text("Create") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = { onCreate(name) }) {
+                Text(stringResource(R.string.action_create))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
     )
 }
 
@@ -129,28 +155,29 @@ fun OperationDialogs() {
         AlertDialog(
             onDismissRequest = { FileOps.notice = null },
             text = { Text(message) },
-            confirmButton = { TextButton(onClick = { FileOps.notice = null }) { Text("OK") } },
+            confirmButton = {
+                TextButton(onClick = { FileOps.notice = null }) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            },
         )
     }
     FileOps.conflict?.let { destination ->
         AlertDialog(
             onDismissRequest = { FileOps.conflict = null },
-            title = { Text("Name already exists") },
-            text = {
-                Text(
-                    "Some names are already in this folder. Overwriting replaces those " +
-                        "items completely, including everything inside a folder.",
-                )
-            },
+            title = { Text(stringResource(R.string.dialog_name_exists_title)) },
+            text = { Text(stringResource(R.string.dialog_name_exists_message)) },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(
                         onClick = { FileOps.paste(destination, ConflictPolicy.OVERWRITE) },
-                    ) { Text("Overwrite all") }
+                    ) { Text(stringResource(R.string.dialog_overwrite_all)) }
                     TextButton(
                         onClick = { FileOps.paste(destination, ConflictPolicy.KEEP_BOTH) },
-                    ) { Text("Keep both") }
-                    TextButton(onClick = { FileOps.conflict = null }) { Text("Cancel") }
+                    ) { Text(stringResource(R.string.dialog_keep_both)) }
+                    TextButton(onClick = { FileOps.conflict = null }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
                 }
             },
         )
@@ -158,9 +185,13 @@ fun OperationDialogs() {
     FileOps.error?.let { message ->
         AlertDialog(
             onDismissRequest = { FileOps.error = null },
-            title = { Text("Error") },
+            title = { Text(stringResource(R.string.dialog_error_title)) },
             text = { Text(message) },
-            confirmButton = { TextButton(onClick = { FileOps.error = null }) { Text("OK") } },
+            confirmButton = {
+                TextButton(onClick = { FileOps.error = null }) {
+                    Text(stringResource(R.string.action_ok))
+                }
+            },
         )
     }
 }
@@ -180,7 +211,12 @@ private fun ProgressDialog(operation: Operation) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = {},
-        title = { Text(if (operation.cancelling) "Cancelling…" else operation.label) },
+        title = {
+            Text(
+                if (operation.cancelling) stringResource(R.string.op_cancelling)
+                else operation.label,
+            )
+        },
         text = {
             if (operation.token == null) {
                 CircularProgressIndicator()
@@ -196,8 +232,13 @@ private fun ProgressDialog(operation: Operation) {
                         Spacer(Modifier.height(8.dp))
                         val done = Formatter.formatShortFileSize(context, progress.doneBytes.toLong())
                         val total = Formatter.formatShortFileSize(context, progress.totalBytes.toLong())
-                        Text("$percent% · $done of $total")
-                        Text(progress.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.progress_percent_detail, percent, done, total))
+                        Text(
+                            progress.current,
+                            style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -205,7 +246,7 @@ private fun ProgressDialog(operation: Operation) {
         confirmButton = {
             if (operation.token != null) {
                 TextButton(onClick = FileOps::cancel, enabled = !operation.cancelling) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         },

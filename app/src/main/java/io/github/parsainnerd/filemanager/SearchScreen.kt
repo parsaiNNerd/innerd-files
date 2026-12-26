@@ -11,10 +11,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import io.github.parsainnerd.filemanager.core.FileEntry
 import io.github.parsainnerd.filemanager.core.SearchListener
 import io.github.parsainnerd.filemanager.core.SearchToken
-import io.github.parsainnerd.filemanager.core.FileEntry
 import io.github.parsainnerd.filemanager.core.searchItemsStream
 import io.github.parsainnerd.filemanager.core.sortFound
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +62,7 @@ fun SearchScreen(
     onBack: () -> Unit,
     onOpenFolder: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     val root =
         if (allStorage || folder == null) Environment.getExternalStorageDirectory().absolutePath
         else folder
@@ -96,7 +100,9 @@ fun SearchScreen(
                 try {
                     search.await().fold(
                         onSuccess = { next.truncated = it },
-                        onFailure = { next.error = it.message ?: "Search failed" },
+                        onFailure = {
+                            next.error = it.message ?: context.getString(R.string.search_failed)
+                        },
                     )
                 } finally {
                     // Stops the Rust threads if we were cancelled while waiting.
@@ -155,11 +161,12 @@ fun SearchScreen(
                             value = query,
                             onValueChange = onQuery,
                             modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                            placeholder = { Text("Search by name") },
+                            placeholder = { Text(stringResource(R.string.search_placeholder)) },
+                            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                             singleLine = true,
                         )
                     },
-                    navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                    navigationIcon = { BackButton(onBack) },
                     actions = { SortButton(sort, hiddenToggle = true) },
                 )
             }
@@ -174,18 +181,18 @@ fun SearchScreen(
                     FilterChip(
                         selected = !allStorage,
                         onClick = { onScope(false) },
-                        label = { Text("This folder") },
+                        label = { Text(stringResource(R.string.search_this_folder)) },
                     )
                     FilterChip(
                         selected = allStorage,
                         onClick = { onScope(true) },
-                        label = { Text("All storage") },
+                        label = { Text(stringResource(R.string.search_all_storage)) },
                     )
                 }
             }
             if (searching) {
                 Text(
-                    "Searching…",
+                    stringResource(R.string.search_searching),
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -193,10 +200,9 @@ fun SearchScreen(
             } else if (shown != null && shown.error == null) {
                 Text(
                     when {
-                        shown.truncated ->
-                            "Showing only the first $LIMIT matches. Type more to narrow down."
-                        entries.size == 1 -> "1 result"
-                        else -> "${entries.size} results"
+                        shown.truncated -> stringResource(R.string.search_truncated, LIMIT)
+                        entries.size == 1 -> stringResource(R.string.search_one_result)
+                        else -> stringResource(R.string.search_results_count, entries.size)
                     },
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
@@ -205,7 +211,7 @@ fun SearchScreen(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val error = shown?.error
                 when {
-                    query.isBlank() -> Text("Type to search")
+                    query.isBlank() -> Text(stringResource(R.string.search_type_to_search))
                     error != null -> Text(error, Modifier.padding(32.dp))
                     entries.isNotEmpty() -> FileItems(
                         entries = entries,
@@ -217,7 +223,7 @@ fun SearchScreen(
                         onOpenFolder = onOpenFolder,
                         bottomPadding = padding.calculateBottomPadding(),
                     )
-                    done -> Text("No matches")
+                    done -> Text(stringResource(R.string.search_no_matches))
                 }
             }
         }

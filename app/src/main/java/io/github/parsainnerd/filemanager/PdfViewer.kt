@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -204,11 +206,12 @@ fun PdfViewer(pdf: PdfOpened, onBack: () -> Unit) {
         gesturesEnabled = drawer.isOpen,
         drawerContent = {
             ModalDrawerSheet {
-                Text("Contents", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.pdf_contents), Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                 LazyColumn {
                     items(pdf.outline) { item ->
                         Text(
                             item.title,
+                            style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                             Modifier
                                 .fillMaxWidth()
                                 .clickable(enabled = item.page in 0 until count) {
@@ -257,46 +260,47 @@ fun PdfViewer(pdf: PdfOpened, onBack: () -> Unit) {
                                     value = query,
                                     onValueChange = { query = it },
                                     modifier = Modifier.weight(1f).focusRequester(keyboard),
-                                    placeholder = { Text("Search in PDF") },
+                                    placeholder = { Text(stringResource(R.string.pdf_search_placeholder)) },
+                                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                                 )
-                                ToolbarButton(R.drawable.ic_close, "Close search") { closeSearch() }
+                                ToolbarButton(R.drawable.ic_close, stringResource(R.string.pdf_close_search)) { closeSearch() }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 val status = when {
                                     query.isBlank() -> ""
-                                    found.isNotEmpty() -> "${current + 1} of ${found.size}"
-                                    scanned >= count -> "No matches"
-                                    else -> "Searching…"
+                                    found.isNotEmpty() -> stringResource(R.string.pdf_match_of, current + 1, found.size)
+                                    scanned >= count -> stringResource(R.string.search_no_matches)
+                                    else -> stringResource(R.string.search_searching)
                                 }
                                 val progress = if (query.isNotBlank() && scanned < count) {
-                                    " ($scanned/$count pages)"
+                                    stringResource(R.string.pdf_scan_progress, scanned, count)
                                 } else {
                                     ""
                                 }
                                 Text(status + progress, Modifier.weight(1f).padding(start = 16.dp))
-                                TextButton(onClick = { step(-1) }) { Text("Previous") }
-                                TextButton(onClick = { step(1) }) { Text("Next") }
+                                TextButton(onClick = { step(-1) }) { Text(stringResource(R.string.action_previous)) }
+                                TextButton(onClick = { step(1) }) { Text(stringResource(R.string.action_next)) }
                             }
                         }
                     }
                 } else if (bars) {
                     TopAppBar(
-                        title = { Text(pdf.source.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                        title = { Text(pdf.source.name, style = LocalTextStyle.current.copy(textDirection = TextDirection.Content), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        navigationIcon = { BackButton(onBack) },
                         windowInsets = WindowInsets(0, 0, 0, 0),
                         actions = {
-                            ToolbarButton(R.drawable.ic_search, "Search") {
+                            ToolbarButton(R.drawable.ic_search, stringResource(R.string.action_search)) {
                                 selected = null
                                 searching = true
                             }
-                            ToolbarButton(R.drawable.ic_action_share, "Share") {
+                            ToolbarButton(R.drawable.ic_action_share, stringResource(R.string.action_share)) {
                                 send(context, pdf.source, Intent.ACTION_SEND)
                             }
                             Box {
-                                ToolbarButton(R.drawable.ic_action_more, "More") { menu = true }
+                                ToolbarButton(R.drawable.ic_action_more, stringResource(R.string.action_more)) { menu = true }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     @Composable
                                     fun item(text: String, action: () -> Unit) {
@@ -308,15 +312,15 @@ fun PdfViewer(pdf: PdfOpened, onBack: () -> Unit) {
                                             },
                                         )
                                     }
-                                    item(if (dark) "Light reading mode" else "Dark reading mode") {
+                                    item(stringResource(if (dark) R.string.pdf_light_mode else R.string.pdf_dark_mode)) {
                                         dark = !dark
                                         saved.edit().putBoolean("invert", dark).apply()
                                     }
-                                    item("Jump to page") { jumping = true }
+                                    item(stringResource(R.string.pdf_jump_to_page)) { jumping = true }
                                     if (pdf.outline.isNotEmpty()) {
-                                        item("Contents") { scope.launch { drawer.open() } }
+                                        item(stringResource(R.string.pdf_contents)) { scope.launch { drawer.open() } }
                                     }
-                                    item("Open with") { send(context, pdf.source, Intent.ACTION_VIEW) }
+                                    item(stringResource(R.string.action_open_with_short)) { send(context, pdf.source, Intent.ACTION_VIEW) }
                                 }
                             }
                         },
@@ -330,8 +334,8 @@ fun PdfViewer(pdf: PdfOpened, onBack: () -> Unit) {
                                 TextButton(onClick = {
                                     copyText(context, selection.second.text)
                                     selected = null
-                                }) { Text("Copy") }
-                                TextButton(onClick = { selected = null }) { Text("Cancel") }
+                                }) { Text(stringResource(R.string.action_copy)) }
+                                TextButton(onClick = { selected = null }) { Text(stringResource(R.string.action_cancel)) }
                             }
                         }
                     }
@@ -360,12 +364,12 @@ fun PdfViewer(pdf: PdfOpened, onBack: () -> Unit) {
         }
         AlertDialog(
             onDismissRequest = { jumping = false },
-            title = { Text("Jump to page") },
+            title = { Text(stringResource(R.string.pdf_jump_to_page)) },
             text = {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text("1 to $count") },
+                    label = { Text(stringResource(R.string.pdf_jump_hint, count)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -374,8 +378,8 @@ fun PdfViewer(pdf: PdfOpened, onBack: () -> Unit) {
                     keyboardActions = KeyboardActions(onGo = { go() }),
                 )
             },
-            confirmButton = { TextButton(onClick = { go() }, enabled = page != null) { Text("Go") } },
-            dismissButton = { TextButton(onClick = { jumping = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { go() }, enabled = page != null) { Text(stringResource(R.string.action_go)) } },
+            dismissButton = { TextButton(onClick = { jumping = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -383,9 +387,9 @@ fun PdfViewer(pdf: PdfOpened, onBack: () -> Unit) {
 private fun copyText(context: Context, text: String) {
     try {
         context.getSystemService(ClipboardManager::class.java)
-            .setPrimaryClip(ClipData.newPlainText("PDF text", text))
+            .setPrimaryClip(ClipData.newPlainText(localizedContext(context).getString(R.string.pdf_copy_label), text))
     } catch (e: Exception) {
-        Toast.makeText(context, "Cannot copy that much text", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, localizedContext(context).getString(R.string.pdf_copy_too_large), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -401,7 +405,7 @@ private fun send(context: Context, source: PdfSource, action: String) {
         }
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = ClipData.newRawUri(source.name, uri)
-        val chooser = Intent.createChooser(intent, if (action == Intent.ACTION_SEND) "Share" else "Open with")
+        val chooser = Intent.createChooser(intent, localizedContext(context).getString(if (action == Intent.ACTION_SEND) R.string.action_share else R.string.action_open_with_short))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // "Open with" should not offer this viewer again.
         if (action == Intent.ACTION_VIEW) {
@@ -412,6 +416,6 @@ private fun send(context: Context, source: PdfSource, action: String) {
         }
         context.startActivity(chooser)
     } catch (e: Exception) {
-        Toast.makeText(context, "No app can take this file", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, localizedContext(context).getString(R.string.pdf_no_app), Toast.LENGTH_SHORT).show()
     }
 }

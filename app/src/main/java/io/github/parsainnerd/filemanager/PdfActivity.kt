@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.parsainnerd.filemanager.core.PdfDocument
@@ -65,6 +66,7 @@ class PdfActivity : ComponentActivity() {
                 ) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
+            ProvideAppLocale {
             MaterialTheme(colorScheme = appColors(dark)) {
                 Surface(Modifier.fillMaxSize()) {
                     when (val now = state) {
@@ -77,13 +79,14 @@ class PdfActivity : ComponentActivity() {
                         ) {
                             Text(now.message)
                             Spacer(Modifier.height(16.dp))
-                            Button(onClick = { finish() }) { Text("Back") }
+                            Button(onClick = { finish() }) { Text(stringResource(R.string.action_back)) }
                         }
                         PdfState.Loading -> Box(contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
                         }
                     }
                 }
+            }
             }
         }
         load(null)
@@ -100,22 +103,22 @@ class PdfActivity : ComponentActivity() {
         var text by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { finish() },
-            title = { Text("Password") },
+            title = { Text(stringResource(R.string.pdf_password_title)) },
             text = {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
                     isError = wrong,
-                    supportingText = { if (wrong) Text("Wrong password") },
+                    supportingText = { if (wrong) Text(stringResource(R.string.pdf_wrong_password)) },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
             },
             confirmButton = {
-                TextButton(onClick = { load(text) }, enabled = text.isNotEmpty()) { Text("Open") }
+                TextButton(onClick = { load(text) }, enabled = text.isNotEmpty()) { Text(stringResource(R.string.action_open)) }
             },
-            dismissButton = { TextButton(onClick = { finish() }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { finish() }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 
@@ -136,9 +139,9 @@ class PdfActivity : ComponentActivity() {
                 } catch (e: PdfException.WrongPassword) {
                     PdfState.Password(true)
                 } catch (e: PdfException) {
-                    PdfState.Failed(e.message ?: "Cannot open this PDF")
+                    PdfState.Failed(e.message ?: localizedContext(this@PdfActivity).getString(R.string.pdf_cannot_open))
                 } catch (e: Throwable) {
-                    PdfState.Failed("Cannot open this PDF")
+                    PdfState.Failed(localizedContext(this@PdfActivity).getString(R.string.pdf_cannot_open))
                 }
             }
             if (isDestroyed) (next as? PdfState.Ready)?.pdf?.document?.close() else state = next
@@ -148,7 +151,7 @@ class PdfActivity : ComponentActivity() {
     /** Our own path, a file link, or a copy of what another app hands over. */
     private fun resolve(): PdfSource {
         intent.getStringExtra(EXTRA_PATH)?.let { return fromFile(File(it)) }
-        val uri = intent.data ?: throw IllegalStateException("No file")
+        val uri = intent.data ?: throw IllegalStateException(localizedContext(this).getString(R.string.pdf_no_file))
         if (uri.scheme == "file") return fromFile(File(uri.path.orEmpty()))
         return copy(this, uri)
     }
