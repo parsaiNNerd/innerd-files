@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.parsainnerd.filemanager.core.FileEntry
 import io.github.parsainnerd.filemanager.core.ListListener
 import io.github.parsainnerd.filemanager.core.SortOrder
@@ -104,7 +103,7 @@ class MainActivity : ComponentActivity() {
                         }
                     } else {
                         Column(
-                            Modifier.fillMaxSize().padding(32.dp),
+                            Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -420,10 +419,10 @@ private fun Browser(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            Column {
-                val selecting = FileOps.selection?.isNotEmpty() == true
-                PasteBar(if (media == null) path else null, aboveActionBar = selecting)
+            BottomBars {
+                PasteBar(if (media == null) path else null)
                 FileActionBar(entries.orEmpty(), actions)
             }
         },
@@ -442,25 +441,27 @@ private fun Browser(
                     navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
                     actions = {
                         if (media == null) {
-                            IconButton(onClick = onSearch) { Text("🔍", fontSize = 20.sp) }
+                            ToolbarButton(R.drawable.ic_search, "Search", onSearch)
                         }
                         if (canUseGrid) {
-                            IconButton(onClick = { Prefs.toggleGrid(screen.name) }) {
-                                Text(if (grid) "☰" else "▦", fontSize = 22.sp)
-                            }
+                            ToolbarButton(
+                                if (grid) R.drawable.ic_list else R.drawable.ic_grid,
+                                if (grid) "Show as list" else "Show as grid",
+                            ) { Prefs.toggleGrid(screen.name) }
                         }
                         SortButton(sort, hiddenToggle = media == null)
                         if (media == null) {
-                            IconButton(onClick = { creating = true }) {
-                                Text("+", fontSize = 26.sp)
-                            }
+                            ToolbarButton(R.drawable.ic_add, "New folder") { creating = true }
                         }
                     },
                 )
             }
         }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxSize().padding(padding.exceptBottom()),
+            contentAlignment = Alignment.Center,
+        ) {
             when {
                 result == null -> CircularProgressIndicator()
                 entries == null -> Text(
@@ -477,6 +478,7 @@ private fun Browser(
                     showFolder = false,
                     actions = actions,
                     onOpenFolder = onOpenFolder,
+                    bottomPadding = padding.calculateBottomPadding(),
                 )
             }
             if (partial) {

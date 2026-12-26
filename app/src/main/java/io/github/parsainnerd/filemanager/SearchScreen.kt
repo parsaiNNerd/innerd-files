@@ -134,10 +134,10 @@ fun SearchScreen(
     BackHandler(enabled = FileOps.selection != null) { FileOps.selection = null }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            Column {
-                val selecting = FileOps.selection?.isNotEmpty() == true
-                PasteBar(null, aboveActionBar = selecting)
+            BottomBars {
+                PasteBar(null)
                 FileActionBar(entries, actions)
             }
         },
@@ -165,7 +165,7 @@ fun SearchScreen(
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding.exceptBottom())) {
             if (folder != null) {
                 Row(
                     Modifier.padding(horizontal = 16.dp),
@@ -215,6 +215,7 @@ fun SearchScreen(
                         showFolder = true,
                         actions = actions,
                         onOpenFolder = onOpenFolder,
+                        bottomPadding = padding.calculateBottomPadding(),
                     )
                     done -> Text("No matches")
                 }

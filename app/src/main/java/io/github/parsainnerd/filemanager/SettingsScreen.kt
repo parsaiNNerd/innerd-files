@@ -35,6 +35,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val base = sort ?: BY_NAME
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        bottomBar = { BottomBars {} },
         topBar = {
             TopAppBar(
                 title = { Text("Settings") },
@@ -45,8 +47,9 @@ fun SettingsScreen(onBack: () -> Unit) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState()),
+                .padding(padding.exceptBottom())
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = padding.calculateBottomPadding()),
         ) {
             Section("Theme")
             ThemeMode.values().forEach { mode ->

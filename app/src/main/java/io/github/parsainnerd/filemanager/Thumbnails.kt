@@ -15,7 +15,6 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,18 +22,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.withContext
 
-private enum class Kind(val icon: String, val extensions: Set<String>) {
-    IMAGE("🖼️", setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")),
-    VIDEO("🎬", setOf("mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v")),
-    AUDIO("🎵", setOf("mp3", "m4a", "flac", "ogg", "wav", "aac", "opus", "amr")),
-    APK("📄", setOf("apk")),
+private enum class Kind(val extensions: Set<String>) {
+    IMAGE(setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")),
+    VIDEO(setOf("mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v")),
+    AUDIO(setOf("mp3", "m4a", "flac", "ogg", "wav", "aac", "opus", "amr")),
+    APK(setOf("apk")),
 }
 
 private val cache = object : LruCache<String, Bitmap>(
@@ -64,7 +62,6 @@ fun Thumbnail(
     isDir: Boolean,
     version: String,
     pixels: Int,
-    iconSize: TextUnit,
     modifier: Modifier,
 ) {
     val kind = remember(name, isDir) {
@@ -102,7 +99,7 @@ fun Thumbnail(
                 contentScale = ContentScale.Crop,
             )
         } else {
-            Text(if (isDir) "📁" else kind?.icon ?: "📄", fontSize = iconSize)
+            FileIcon(name, isDir, Modifier.fillMaxSize())
         }
     }
 }

@@ -17,6 +17,16 @@ Lio/github/parsainnerd/filemanager/FileOps*;
 HSPLio/github/parsainnerd/filemanager/Screen*;->**(**)**
 Lio/github/parsainnerd/filemanager/Screen*;
 
+# Shared bars, icons and date text.
+HSPLio/github/parsainnerd/filemanager/UiKt*;->**(**)**
+Lio/github/parsainnerd/filemanager/UiKt*;
+HSPLio/github/parsainnerd/filemanager/FileIconsKt*;->**(**)**
+Lio/github/parsainnerd/filemanager/FileIconsKt*;
+HSPLio/github/parsainnerd/filemanager/FileType*;->**(**)**
+Lio/github/parsainnerd/filemanager/FileType*;
+HSPLio/github/parsainnerd/filemanager/FileDialogsKt*;->**(**)**
+Lio/github/parsainnerd/filemanager/FileDialogsKt*;
+
 # Homepage.
 HSPLio/github/parsainnerd/filemanager/HomeScreenKt*;->**(**)**
 Lio/github/parsainnerd/filemanager/HomeScreenKt*;

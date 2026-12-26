@@ -190,7 +190,14 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Release notes: made inside the "Create GitHub Release" step; title `v0.1.<run> (commit date)`; a re-run edits the notes and replaces the APK.
 - Baseline Profile: `app/src/main/baseline-prof.txt`, written by hand, plus `androidx.profileinstaller:profileinstaller:1.4.1`. No extra keep rules (the library brings its own). The speed gain has not been measured. New screens used at start should be added to the file.
 - Large lists: the first 200 (`FIRST_CHUNK`) are shown early when a list is first opened. Folders: Rust `list_dir_chunked`, only for Name and Type sorts (Date and Size must read every item first). Categories: `queryMedia(onFirst)`, all sorts, ordered by the indexed size and date. "Select all" is off until the list is complete. No early items on reloads, while selecting or when the list is scrolled down. Recent (50) and search (streams, limit 500) are unchanged. Trash is not chunked.
-- Next step: push to GitHub, check Actions and the release notes, install the release APK and test a folder and a category with thousands of items (scroll, sort, Select all), cold start, search, trash, thumbnails and Clear cache.
+- Parsa reports 0.1.20 (release notes, Baseline Profile, early list items) installed and working.
+- Added now, not yet built in CI or tested on the phone (UI only, no Rust or workflow changes; Compose code was only syntax-checked):
+  - Insets: every Scaffold uses `safeDrawing`; every bottom bar slot goes through `BottomBars` (`Ui.kt`), which keeps the navigation bar (or keyboard) height even when empty. Lists take `padding.calculateBottomPadding()` as content padding, the rest of the screen uses `padding.exceptBottom()`. New screens must do the same. Manifest: `adjustResize`.
+  - Floating pill bars (`FloatingBar`): selection (Copy, Move, Delete, Rename, Share, More), trash (Restore, Delete forever), paste. More holds Compress, Details, Open, Open with, Extract.
+  - Icons: no emoji. Vector drawables in `res/drawable` (no icon library); file types and their colors in `FileIcons.kt`; blue folder `ic_folder`.
+  - Dates: `formatDate` ("26 Dec 2026", English).
+  - Homepage: compact categories, then the Storage card, then Recent files and Trash, version at the bottom.
+- Next step: push to GitHub, check Actions, install and check: last item above the buttons (gesture and 3-button) in folders, categories, search, trash, homepage; keyboard in search; selection, trash and paste bars; icons in light and dark.
 
 ## Changelog
 
@@ -221,3 +228,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-26: Claude changed the icon to "iNN", added the parallel folder walk and the disk thumbnail cache (requested by Parsa). Workflow and R8 rules unchanged.
 - 2026-12-26: Large folders and categories show their first items sooner,
   and the app is set up to start faster. Release pages now say what changed.
+- 2026-12-26: A cleaner look. The last file in a list is no longer hidden
+  behind the navigation buttons. New floating action bar in one row, new
+  blue folders and colored file-type icons instead of emoji, dates shown as
+  "26 Dec 2026", and a tidier homepage.

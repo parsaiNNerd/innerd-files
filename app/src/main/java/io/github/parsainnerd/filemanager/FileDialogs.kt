@@ -26,15 +26,13 @@ import io.github.parsainnerd.filemanager.core.FileEntry
  * [folder] is null where there is no folder to paste into.
  */
 @Composable
-fun PasteBar(folder: String?, aboveActionBar: Boolean = false) {
+fun PasteBar(folder: String?) {
     val clip = FileOps.clip ?: return
-    Surface(tonalElevation = 3.dp) {
+    FloatingBar {
         Row(
             Modifier
                 .fillMaxWidth()
-                // The action bar below already keeps clear of the system bar.
-                .then(if (aboveActionBar) Modifier else Modifier.navigationBarsPadding())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {

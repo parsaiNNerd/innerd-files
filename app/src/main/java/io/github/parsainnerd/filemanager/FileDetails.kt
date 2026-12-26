@@ -40,9 +40,8 @@ fun DetailsDialog(entry: FileEntry, onDismiss: () -> Unit) {
         mime == null -> ".$extension file"
         else -> ".$extension file ($mime)"
     }
-    val modified = Date(entry.modifiedUnixSeconds * 1000)
-    val date = "${DateFormat.getMediumDateFormat(context).format(modified)}, " +
-        DateFormat.getTimeFormat(context).format(modified)
+    val date = "${formatDate(entry.modifiedUnixSeconds)}, " +
+        DateFormat.getTimeFormat(context).format(Date(entry.modifiedUnixSeconds * 1000))
 
     fun size(bytes: Long) = "${Formatter.formatFileSize(context, bytes)} ($bytes bytes)"
 

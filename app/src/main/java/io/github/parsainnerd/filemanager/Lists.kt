@@ -1,7 +1,6 @@
 package io.github.parsainnerd.filemanager
 
 import android.os.Environment
-import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -24,14 +23,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.parsainnerd.filemanager.core.FileEntry
 import io.github.parsainnerd.filemanager.core.SortKey
 import io.github.parsainnerd.filemanager.core.SortOrder
-import java.util.Date
 
 /** "Internal storage/Download" for the folder that holds [path]. */
 fun folderLabel(path: String): String =
@@ -192,6 +191,8 @@ fun FileItems(
     showFolder: Boolean,
     actions: FileActions,
     onOpenFolder: (String) -> Unit,
+    /** Room under the last item for the navigation buttons and floating bars. */
+    bottomPadding: Dp,
 ) {
     val context = LocalContext.current
     val selection = FileOps.selection
@@ -212,7 +213,9 @@ fun FileItems(
             columns = GridCells.Adaptive(112.dp),
             modifier = Modifier.fillMaxSize(),
             state = gridState,
-            contentPadding = PaddingValues(8.dp),
+            contentPadding = PaddingValues(
+                start = 8.dp, top = 8.dp, end = 8.dp, bottom = bottomPadding + 8.dp,
+            ),
         ) {
             items(entries, key = { it.path }) { entry ->
                 val selected = selection?.contains(entry.path)
@@ -233,7 +236,7 @@ fun FileItems(
                         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                             Thumbnail(
                                 entry.path, entry.name, entry.isDir, version(entry),
-                                pixels = 320, iconSize = 40.sp,
+                                pixels = 320,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             if (selected != null) {
@@ -257,10 +260,13 @@ fun FileItems(
             }
         }
     } else {
-        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(bottom = bottomPadding),
+        ) {
             items(entries, key = { it.path }) { entry ->
-                val date = DateFormat.getDateFormat(context)
-                    .format(Date(entry.modifiedUnixSeconds * 1000))
+                val date = formatDate(entry.modifiedUnixSeconds)
                 val info =
                     if (entry.isDir) date
                     else "${Formatter.formatShortFileSize(context, entry.sizeBytes.toLong())}, $date"
@@ -269,7 +275,7 @@ fun FileItems(
                     leading = {
                         Thumbnail(
                             entry.path, entry.name, entry.isDir, version(entry),
-                            pixels = 128, iconSize = 24.sp,
+                            pixels = 128,
                             modifier = Modifier.fillMaxSize(),
                         )
                     },
@@ -288,6 +294,8 @@ class BarAction(
     val label: String,
     val icon: Int,
     val enabled: Boolean = true,
+    /** A menu that opens from this button. */
+    val menu: (@Composable () -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
@@ -298,7 +306,7 @@ fun SelectionBar(count: Int, onSelectAll: () -> Unit, canSelectAll: Boolean = tr
     TopAppBar(
         title = { Text("$count selected") },
         navigationIcon = {
-            TextButton(onClick = { FileOps.selection = null }) { Text("✕") }
+            ToolbarButton(R.drawable.ic_close, "Stop selecting") { FileOps.selection = null }
         },
         actions = {
             TextButton(onClick = onSelectAll, enabled = canSelectAll) { Text("Select all") }
@@ -306,35 +314,40 @@ fun SelectionBar(count: Int, onSelectAll: () -> Unit, canSelectAll: Boolean = tr
     )
 }
 
-/** Actions on the selection, in rows of four so that all stay visible. */
+/** Actions on the selection, in one row of a floating bar. */
 @Composable
-fun ActionBar(actions: List<BarAction>, more: @Composable () -> Unit = {}) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Box(Modifier.navigationBarsPadding()) {
-            Column(Modifier.padding(vertical = 4.dp)) {
-                actions.chunked(4).forEach { row ->
-                    Row(Modifier.fillMaxWidth()) {
-                        row.forEach { action -> BarButton(action, Modifier.weight(1f)) }
-                    }
+fun ActionBar(actions: List<BarAction>) {
+    FloatingBar {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            actions.forEach { action ->
+                Box(Modifier.weight(1f)) {
+                    BarButton(action)
+                    action.menu?.invoke()
                 }
             }
-            Box(Modifier.align(Alignment.BottomEnd)) { more() }
         }
     }
 }
 
 @Composable
-private fun BarButton(action: BarAction, modifier: Modifier) {
+private fun BarButton(action: BarAction) {
     val color = MaterialTheme.colorScheme.onSurface
+    val tint = if (action.enabled) color else color.copy(alpha = 0.38f)
     Column(
-        modifier
-            .clickable(enabled = action.enabled, onClick = action.onClick)
-            .padding(vertical = 8.dp),
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = action.enabled, role = Role.Button, onClick = action.onClick)
+            .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val tint = if (action.enabled) color else color.copy(alpha = 0.38f)
         Icon(painterResource(action.icon), contentDescription = null, tint = tint)
-        Text(action.label, color = tint, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+        Text(
+            action.label,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelSmall,
+        )
     }
 }
 
@@ -348,49 +361,61 @@ fun FileActionBar(entries: List<FileEntry>, actions: FileActions) {
     val file = single?.takeIf { !it.isDir }
     var moreOpen by remember { mutableStateOf(false) }
 
-    ActionBar(
-        listOf(
-            BarAction("Copy", R.drawable.ic_action_copy) { FileOps.hold(chosen, cut = false) },
-            BarAction("Cut", R.drawable.ic_action_cut) { FileOps.hold(chosen, cut = true) },
-            BarAction("Delete", R.drawable.ic_action_delete) { actions.deleting = chosen },
-            // Folders cannot be shared.
-            BarAction("Share", R.drawable.ic_action_share, chosen.none { it.isDir }) {
-                shareFiles(context, chosen.map { it.path })
-            },
-            BarAction("Rename", R.drawable.ic_action_rename, single != null) {
-                actions.renaming = single
-            },
-            BarAction("Compress", R.drawable.ic_action_compress) { FileOps.compress(chosen) },
-            BarAction("Details", R.drawable.ic_action_details, single != null) {
-                actions.details = single
-            },
-            BarAction("More", R.drawable.ic_action_more, file != null) { moreOpen = true },
-        ),
-    ) {
-        DropdownMenu(expanded = moreOpen && file != null, onDismissRequest = { moreOpen = false }) {
+    val moreMenu: @Composable () -> Unit = {
+        DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+            @Composable
+            fun item(label: String, enabled: Boolean = true, action: () -> Unit) {
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    enabled = enabled,
+                    onClick = {
+                        moreOpen = false
+                        action()
+                    },
+                )
+            }
+            item("Compress") { FileOps.compress(chosen) }
+            item("Details", enabled = single != null) { actions.details = single }
             if (file != null) {
-                val items = mutableListOf<Pair<String, () -> Unit>>()
                 // Tapping a zip offers the extract choices, so it has no "Open".
                 if (isZip(file)) {
-                    items.add("Extract here" to { FileOps.extract(file, toFolder = false) })
-                    items.add("Extract to folder" to { FileOps.extract(file, toFolder = true) })
+                    item("Extract here") {
+                        FileOps.selection = null
+                        FileOps.extract(file, toFolder = false)
+                    }
+                    item("Extract to folder") {
+                        FileOps.selection = null
+                        FileOps.extract(file, toFolder = true)
+                    }
                 } else {
-                    items.add("Open" to { openFile(context, file.path) })
+                    item("Open") {
+                        FileOps.selection = null
+                        openFile(context, file.path)
+                    }
                 }
-                items.add("Open with..." to { openFile(context, file.path, chooser = true) })
-                items.forEach { (label, action) ->
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            moreOpen = false
-                            FileOps.selection = null
-                            action()
-                        },
-                    )
+                item("Open with...") {
+                    FileOps.selection = null
+                    openFile(context, file.path, chooser = true)
                 }
             }
         }
     }
+
+    ActionBar(
+        listOf(
+            BarAction("Copy", R.drawable.ic_action_copy) { FileOps.hold(chosen, cut = false) },
+            BarAction("Move", R.drawable.ic_action_move) { FileOps.hold(chosen, cut = true) },
+            BarAction("Delete", R.drawable.ic_action_delete) { actions.deleting = chosen },
+            BarAction("Rename", R.drawable.ic_action_rename, single != null) {
+                actions.renaming = single
+            },
+            // Folders cannot be shared.
+            BarAction("Share", R.drawable.ic_action_share, chosen.none { it.isDir }) {
+                shareFiles(context, chosen.map { it.path })
+            },
+            BarAction("More", R.drawable.ic_action_more, menu = moreMenu) { moreOpen = true },
+        ),
+    )
 }
 
 /**
@@ -400,9 +425,11 @@ fun FileActionBar(entries: List<FileEntry>, actions: FileActions) {
 @Composable
 fun SortButton(current: SortOrder, hiddenToggle: Boolean = false) {
     var open by remember { mutableStateOf(false) }
-    fun mark(on: Boolean, label: String) = if (on) "✓ $label" else "    $label"
+    fun mark(on: Boolean): @Composable () -> Unit = {
+        if (on) Icon(painterResource(R.drawable.ic_check), contentDescription = "Selected")
+    }
     Box {
-        IconButton(onClick = { open = true }) { Text("⇅", fontSize = 22.sp) }
+        ToolbarButton(R.drawable.ic_sort, "Sort") { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             fun pick(order: SortOrder) {
                 open = false
@@ -415,28 +442,33 @@ fun SortButton(current: SortOrder, hiddenToggle: Boolean = false) {
                 SortKey.TYPE to "Type",
             ).forEach { (key, label) ->
                 DropdownMenuItem(
-                    text = { Text(mark(current.key == key, label)) },
+                    text = { Text(label) },
+                    leadingIcon = mark(current.key == key),
                     onClick = { pick(current.copy(key = key)) },
                 )
             }
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text(mark(current.ascending, "Ascending")) },
+                text = { Text("Ascending") },
+                    leadingIcon = mark(current.ascending),
                 onClick = { pick(current.copy(ascending = true)) },
             )
             DropdownMenuItem(
-                text = { Text(mark(!current.ascending, "Descending")) },
+                text = { Text("Descending") },
+                    leadingIcon = mark(!current.ascending),
                 onClick = { pick(current.copy(ascending = false)) },
             )
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text(mark(current.foldersFirst, "Folders first")) },
+                text = { Text("Folders first") },
+                    leadingIcon = mark(current.foldersFirst),
                 onClick = { pick(current.copy(foldersFirst = !current.foldersFirst)) },
             )
             if (hiddenToggle) {
                 HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text(mark(Prefs.showHidden, "Show hidden files")) },
+                    text = { Text("Show hidden files") },
+                    leadingIcon = mark(Prefs.showHidden),
                     onClick = {
                         open = false
                         Prefs.toggleHidden()

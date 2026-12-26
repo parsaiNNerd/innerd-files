@@ -1,6 +1,5 @@
 package io.github.parsainnerd.filemanager
 
-import android.text.format.DateFormat
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
@@ -13,10 +12,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.parsainnerd.filemanager.core.TrashEntry
 import io.github.parsainnerd.filemanager.core.listTrashSorted
-import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -37,6 +34,7 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
     BackHandler(enabled = selection != null) { FileOps.selection = null }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             if (selection != null) {
                 SelectionBar(
@@ -58,21 +56,26 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
             }
         },
         bottomBar = {
-            if (chosen.isNotEmpty()) {
-                ActionBar(
-                    listOf(
-                        BarAction("Restore", R.drawable.ic_action_restore) {
-                            FileOps.restore(chosen)
-                        },
-                        BarAction("Delete forever", R.drawable.ic_action_delete) {
-                            deleting = chosen
-                        },
-                    ),
-                )
+            BottomBars {
+                if (chosen.isNotEmpty()) {
+                    ActionBar(
+                        listOf(
+                            BarAction("Restore", R.drawable.ic_action_restore) {
+                                FileOps.restore(chosen)
+                            },
+                            BarAction("Delete forever", R.drawable.ic_action_delete) {
+                                deleting = chosen
+                            },
+                        ),
+                    )
+                }
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxSize().padding(padding.exceptBottom()),
+            contentAlignment = Alignment.Center,
+        ) {
             val result = loaded
             when {
                 result == null -> CircularProgressIndicator()
@@ -81,11 +84,14 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                     Modifier.padding(32.dp),
                 )
                 entries.isEmpty() -> Text("Trash is empty")
-                else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),
+                ) {
                     items(entries, key = { it.id }) { entry ->
                         val folder = folderLabel(entry.originalPath)
-                        val date = DateFormat.getDateFormat(context)
-                            .format(Date(entry.deletedUnixSeconds * 1000))
+                        val date = formatDate(entry.deletedUnixSeconds)
                         val size = Formatter.formatShortFileSize(context, entry.sizeBytes.toLong())
                         ItemRow(
                             key = entry.id,
@@ -93,7 +99,7 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                                 Thumbnail(
                                     "$trashDir/${entry.id}/data/${entry.name}",
                                     entry.name, entry.isDir, entry.sizeBytes.toString(),
-                                    pixels = 128, iconSize = 24.sp,
+                                    pixels = 128,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             },
