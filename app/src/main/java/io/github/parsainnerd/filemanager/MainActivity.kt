@@ -322,10 +322,20 @@ private fun Browser(
     }
 
     Scaffold(
-        bottomBar = { PasteBar(if (media == null) path else null) },
+        bottomBar = {
+            Column {
+                val selecting = FileOps.selection?.isNotEmpty() == true
+                PasteBar(if (media == null) path else null, aboveActionBar = selecting)
+                FileActionBar(entries.orEmpty(), actions)
+            }
+        },
         topBar = {
             if (selection != null) {
-                FileSelectionBar(entries.orEmpty(), actions)
+                val all = entries.orEmpty()
+                SelectionBar(
+                    count = all.count { FileOps.selection?.contains(it.path) == true },
+                    onSelectAll = { FileOps.selection = all.map { it.path }.toSet() },
+                )
             } else {
                 TopAppBar(
                     title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },

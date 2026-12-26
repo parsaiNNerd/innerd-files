@@ -42,10 +42,6 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                 SelectionBar(
                     count = chosen.size,
                     onSelectAll = { FileOps.selection = entries.map { it.id }.toSet() },
-                    actions = listOf(
-                        "Restore" to { FileOps.restore(chosen) },
-                        "Delete forever" to { deleting = chosen },
-                    ),
                 )
             } else {
                 TopAppBar(
@@ -58,6 +54,20 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                             enabled = entries.isNotEmpty(),
                         ) { Text("Empty trash") }
                     },
+                )
+            }
+        },
+        bottomBar = {
+            if (chosen.isNotEmpty()) {
+                ActionBar(
+                    listOf(
+                        BarAction("Restore", R.drawable.ic_action_restore) {
+                            FileOps.restore(chosen)
+                        },
+                        BarAction("Delete forever", R.drawable.ic_action_delete) {
+                            deleting = chosen
+                        },
+                    ),
                 )
             }
         },
@@ -78,6 +88,7 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                             .format(Date(entry.deletedUnixSeconds * 1000))
                         val size = Formatter.formatShortFileSize(context, entry.sizeBytes.toLong())
                         ItemRow(
+                            key = entry.id,
                             leading = {
                                 Thumbnail(
                                     "$trashDir/${entry.id}/data/${entry.name}",
@@ -92,7 +103,6 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                             menu = listOf(
                                 "Restore" to { FileOps.restore(listOf(entry.id)) },
                                 "Delete forever" to { deleting = listOf(entry.id) },
-                                "Select" to { FileOps.selection = setOf(entry.id) },
                             ),
                             onClick = { openMenu ->
                                 if (selection != null) FileOps.toggle(entry.id) else openMenu()

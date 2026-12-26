@@ -97,10 +97,20 @@ fun SearchScreen(
     BackHandler(enabled = FileOps.selection != null) { FileOps.selection = null }
 
     Scaffold(
-        bottomBar = { PasteBar(null) },
+        bottomBar = {
+            Column {
+                val selecting = FileOps.selection?.isNotEmpty() == true
+                PasteBar(null, aboveActionBar = selecting)
+                FileActionBar(entries, actions)
+            }
+        },
         topBar = {
             if (FileOps.selection != null) {
-                FileSelectionBar(entries, actions)
+                val all = entries
+                SelectionBar(
+                    count = all.count { FileOps.selection?.contains(it.path) == true },
+                    onSelectAll = { FileOps.selection = all.map { it.path }.toSet() },
+                )
             } else {
                 TopAppBar(
                     title = {

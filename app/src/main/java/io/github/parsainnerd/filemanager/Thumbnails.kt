@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.media.MediaMetadataRetriever
 import android.media.ThumbnailUtils
 import android.os.Build
@@ -33,6 +34,7 @@ private enum class Kind(val icon: String, val extensions: Set<String>) {
     IMAGE("🖼️", setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")),
     VIDEO("🎬", setOf("mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v")),
     AUDIO("🎵", setOf("mp3", "m4a", "flac", "ogg", "wav", "aac", "opus", "amr")),
+    APK("📄", setOf("apk")),
 }
 
 private val cache = object : LruCache<String, Bitmap>(
@@ -47,7 +49,7 @@ private val missing = LruCache<String, Boolean>(2000)
 @OptIn(ExperimentalCoroutinesApi::class)
 private val loader = Dispatchers.IO.limitedParallelism(4)
 
-/** The picture of an image, video or song, or an icon for everything else. */
+/** The picture of an image, video, song or APK, or an icon for everything else. */
 @Composable
 fun Thumbnail(
     path: String,
@@ -97,6 +99,7 @@ fun Thumbnail(
 }
 
 private fun load(context: Context, path: String, kind: Kind, pixels: Int): Bitmap? {
+    if (kind == Kind.APK) return apkIcon(context, path, pixels)
     if (kind == Kind.AUDIO) {
         val retriever = MediaMetadataRetriever()
         try {
@@ -125,6 +128,22 @@ private fun load(context: Context, path: String, kind: Kind, pixels: Int): Bitma
         @Suppress("DEPRECATION")
         ThumbnailUtils.createVideoThumbnail(path, MediaStore.Images.Thumbnails.MINI_KIND)
     }
+}
+
+/** The icon of the app inside an APK, or null if it has none or is damaged. */
+private fun apkIcon(context: Context, path: String, pixels: Int): Bitmap? {
+    val manager = context.packageManager
+    @Suppress("DEPRECATION")
+    val app = manager.getPackageArchiveInfo(path, 0)?.applicationInfo ?: return null
+    if (app.icon == 0) return null
+    // Without these the icon is looked up outside the file.
+    app.sourceDir = path
+    app.publicSourceDir = path
+    val drawable = app.loadIcon(manager)
+    val bitmap = Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888)
+    drawable.setBounds(0, 0, pixels, pixels)
+    drawable.draw(Canvas(bitmap))
+    return bitmap
 }
 
 @RequiresApi(29)
