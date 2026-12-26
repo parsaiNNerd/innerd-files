@@ -1010,6 +1010,43 @@ pub fn empty_trash(trash_dir: String) -> Result<BatchReport, FileError> {
     Ok(report)
 }
 
+/// Deletes forever what has been in the trash for more than `days` days.
+/// Items whose deletion date cannot be read are kept.
+#[uniffi::export]
+pub fn delete_expired_trash(trash_dir: String, days: u32) -> Result<BatchReport, FileError> {
+    let now = std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs() as i64);
+    delete_older_than(Path::new(&trash_dir), expiry_cutoff(now, days))
+}
+
+/// Items deleted before this moment have expired.
+fn expiry_cutoff(now: i64, days: u32) -> i64 {
+    now.saturating_sub(i64::from(days) * 24 * 60 * 60)
+}
+
+fn delete_older_than(trash: &Path, cutoff: i64) -> Result<BatchReport, FileError> {
+    let mut report = BatchReport::default();
+    if !exists(trash)? {
+        return Ok(report);
+    }
+    for slot in fs::read_dir(trash)? {
+        let slot = slot?.path();
+        let Ok((item, deleted, _)) = read_slot(&slot) else {
+            continue;
+        };
+        // An unreadable date reads as 0; such items are kept.
+        if deleted <= 0 || deleted >= cutoff {
+            continue;
+        }
+        match remove_any(&slot) {
+            Ok(()) => report.changed.push(text(&item)),
+            Err(e) => report.fail(&text(&slot), e),
+        }
+    }
+    Ok(report)
+}
+
 /// `path` with its parent resolved; a link at `path` itself is not followed.
 fn real_path(path: &Path) -> Option<PathBuf> {
     Some(fs::canonicalize(path.parent()?).ok()?.join(path.file_name()?))
@@ -1742,5 +1779,29 @@ pub(crate) mod tests {
         assert!(report.cancelled && report.failures.is_empty());
         assert_eq!(t.names("out"), ["a", "big"]);
         assert_eq!(t.read("out/big"), "old");
+    }
+
+    #[test]
+    fn only_trash_older_than_the_cutoff_is_deleted() {
+        const DAY: i64 = 24 * 60 * 60;
+        let t = Temp::new();
+        let now = 100 * DAY;
+        assert_eq!(expiry_cutoff(now, 7), 93 * DAY);
+        // Deletion dates are written directly: just too old, exactly on the
+        // limit, recent, and unreadable.
+        for (slot, info) in [
+            ("old", (93 * DAY - 1).to_string()),
+            ("limit", (93 * DAY).to_string()),
+            ("new", now.to_string()),
+            ("odd", "unknown".to_string()),
+        ] {
+            t.file(&format!("trash/{slot}/data/f"), "x");
+            t.file(&format!("trash/{slot}/info"), &format!("{info}\n/somewhere/f"));
+        }
+        let trash = t.path("trash");
+        let report = delete_older_than(Path::new(&trash), expiry_cutoff(now, 7)).unwrap();
+        assert!(report.failures.is_empty());
+        assert_eq!(report.changed.len(), 1);
+        assert_eq!(t.names("trash"), ["limit", "new", "odd"]);
     }
 }

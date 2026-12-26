@@ -78,6 +78,14 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) {
                     if (granted) {
                         App(resumes)
+                        // Once per start; rotating does not repeat it.
+                        var checkedTrash by rememberSaveable { mutableStateOf(false) }
+                        LaunchedEffect(Unit) {
+                            if (!checkedTrash) {
+                                checkedTrash = true
+                                FileOps.deleteExpired(Prefs.trashDays)
+                            }
+                        }
                         // Here, so it shows on every screen.
                         OperationDialogs()
                         val long = FileOps.operation?.token != null
@@ -150,6 +158,7 @@ enum class Screen(val media: MediaList? = null) {
     DOCUMENTS(MediaList.DOCUMENTS),
     APKS(MediaList.APKS),
     TRASH,
+    SETTINGS,
 }
 
 private fun rootOf(screen: Screen): String =
@@ -229,6 +238,9 @@ private fun App(refresh: Int) {
             path = rootOf(target)
             screen = target
         }
+    } else if (screen == Screen.SETTINGS) {
+        BackHandler { screen = Screen.HOME }
+        SettingsScreen(onBack = { screen = Screen.HOME })
     } else if (screen == Screen.TRASH) {
         BackHandler { screen = Screen.HOME }
         TrashScreen(refresh, onBack = { screen = Screen.HOME })

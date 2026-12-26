@@ -74,6 +74,7 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                     style = MaterialTheme.typography.headlineLarge,
                 )
                 IconButton(onClick = onSearch) { Text("🔍", fontSize = 22.sp) }
+                IconButton(onClick = { onOpen(Screen.SETTINGS) }) { Text("⚙️", fontSize = 22.sp) }
             }
             Spacer(Modifier.height(24.dp))
             Row(
@@ -156,33 +157,13 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 StorageBar(storage, Modifier.weight(1f))
             }
-            ThemeRow(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp))
             if (version != null) {
                 Text(
                     "Version $version",
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().padding(top = 24.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemeRow(modifier: Modifier) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        TextButton(onClick = { open = true }) { Text("Theme: ${Prefs.theme.label}") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            ThemeMode.values().forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text((if (mode == Prefs.theme) "✓ " else "    ") + mode.label) },
-                    onClick = {
-                        open = false
-                        Prefs.chooseTheme(mode)
-                    },
                 )
             }
         }

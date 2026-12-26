@@ -42,6 +42,10 @@ object Prefs {
     var showHidden by mutableStateOf(false)
         private set
 
+    /** Trash items older than this many days are deleted; 0 means never. */
+    var trashDays by mutableStateOf(0)
+        private set
+
     fun attach(context: Context) {
         val saved = context.applicationContext.getSharedPreferences("view", Context.MODE_PRIVATE)
         store = saved
@@ -50,6 +54,7 @@ object Prefs {
             ?: ThemeMode.SYSTEM
         grids = saved.getStringSet("grids", null)?.toSet() ?: emptySet()
         showHidden = saved.getBoolean("showHidden", false)
+        trashDays = saved.getInt("trashDays", 0)
         val key = SortKey.values().firstOrNull { it.name == saved.getString("sortKey", null) }
         sort = key?.let {
             SortOrder(
@@ -82,6 +87,11 @@ object Prefs {
             ?.putBoolean("ascending", order.ascending)
             ?.putBoolean("foldersFirst", order.foldersFirst)
             ?.apply()
+    }
+
+    fun chooseTrashDays(days: Int) {
+        trashDays = days
+        store?.edit()?.putInt("trashDays", days)?.apply()
     }
 
     fun toggleHidden() {

@@ -17,6 +17,7 @@ import io.github.parsainnerd.filemanager.core.FileException
 import io.github.parsainnerd.filemanager.core.Progress
 import io.github.parsainnerd.filemanager.core.ProgressListener
 import io.github.parsainnerd.filemanager.core.compressItemsJob
+import io.github.parsainnerd.filemanager.core.deleteExpiredTrash
 import io.github.parsainnerd.filemanager.core.createFolder
 import io.github.parsainnerd.filemanager.core.deleteTrashItems
 import io.github.parsainnerd.filemanager.core.emptyTrash
@@ -192,6 +193,21 @@ object FileOps {
                 .any { it in removed }
         }
         clip = if (left.isEmpty()) null else held.copy(paths = left)
+    }
+
+    /** Silent: nothing is shown, whether or not anything had expired. */
+    fun deleteExpired(days: Int) {
+        if (days <= 0) return
+        scope.launch {
+            val report = withContext(Dispatchers.IO) {
+                runCatching { deleteExpiredTrash(trashDir, days.toUInt()) }.getOrNull()
+            }
+            // Anything that failed stays in the trash for the next start.
+            if (report != null && report.changed.isNotEmpty()) {
+                rescan(report.changed)
+                revision++
+            }
+        }
     }
 
     fun cancel() {

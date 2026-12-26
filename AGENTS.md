@@ -154,6 +154,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Parsa reports the icon + theme version (0.1.12) built green and is installed on the phone.
 - Added now, not yet built in CI or tested on the phone (Kotlin/resources only, NOT compiled by Android tools):
   long-press selects (no menu; tap toggles; trash items still open a menu on tap); bottom `ActionBar` in selection mode (Copy, Cut, Delete, Share, Rename, Compress, Details, More; Trash: Restore, Delete forever); APK icons as thumbnails (`Thumbnails.kt`); tapping a .zip shows Extract here / Extract to folder / Open with.
+- Added now, not yet built in CI or tested on the phone: Settings screen (`SettingsScreen.kt`, gear on the homepage): theme (moved from the homepage), show hidden files, default sort, trash auto-empty (Never/7/30 days), About. `delete_expired_trash` in Rust runs once per app start. Rust tests pass; Kotlin was NOT compiled by Android tools.
 - Version: CI passes `VERSION_CODE` (run number); versionName is `0.1.<code>`, shown at the bottom of the homepage. Local builds are 1, so they cannot be installed over a newer CI build without uninstalling.
 - Share: `shareFiles` in `OpenFiles.kt`, files only; hidden in multi-select if a folder is chosen.
 - Details: `FileDetails.kt`. Folder totals come from Rust `folder_info` (includes hidden files, excludes `.FilesTrash`, does not follow links, cancellable).
@@ -165,7 +166,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Code: `SearchScreen.kt`, `Prefs.kt`, `Thumbnails.kt`, `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `FileDetails.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
 - APK opening uses REQUEST_INSTALL_PACKAGES; Android asks once to allow installs from this app.
 - Not implemented (only if Parsa asks): progress percent / cancel of file operations, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
-- Next step: push to GitHub, check Actions, install on the phone, test long-press selection on every list, the bottom bar, APK icons and tapping a zip.
+- Next step: push to GitHub, check Actions, install on the phone, check every Settings option and the About link.
 
 ## Changelog
 
@@ -191,3 +192,4 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-26: Claude added progress %, Cancel and a foreground service for copy, cut, compress and extract (requested by Parsa). Workflow unchanged.
 - 2026-12-26: Claude added the adaptive app icon and the System/Light/Dark theme choice (requested by Parsa). Workflow unchanged; package and label unchanged.
 - 2026-12-26: Claude changed long-press to select, added the bottom action bar, APK icon thumbnails and the zip tap menu (from Parsa's phone testing). Workflow unchanged.
+- 2026-12-26: Claude added the Settings screen and trash auto-empty (requested by Parsa). Workflow unchanged.
