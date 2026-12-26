@@ -637,7 +637,7 @@ fun SelectionBar(count: Int, onSelectAll: () -> Unit, canSelectAll: Boolean = tr
 
         navigationIcon = {
 
-            ToolbarButton(R.drawable.ic\_close, "Stop selecting") { FileOps.selection = null }
+            ToolbarButton(R.drawable.ic_close, "Stop selecting") { FileOps.selection = null }
 
         },
 
@@ -839,13 +839,13 @@ fun FileActionBar(entries: List<FileEntry>, actions: FileActions) {
 
         listOf(
 
-            BarAction("Copy", R.drawable.ic\_action\_copy) { FileOps.hold(chosen, cut = false) },
+            BarAction("Copy", R.drawable.ic_action_copy) { FileOps.hold(chosen, cut = false) },
 
-            BarAction("Move", R.drawable.ic\_action\_move) { FileOps.hold(chosen, cut = true) },
+            BarAction("Move", R.drawable.ic_action_move) { FileOps.hold(chosen, cut = true) },
 
-            BarAction("Delete", R.drawable.ic\_action\_delete) { actions.deleting = chosen },
+            BarAction("Delete", R.drawable.ic_action_delete) { actions.deleting = chosen },
 
-            BarAction("Rename", R.drawable.ic\_action\_rename, single != null) {
+            BarAction("Rename", R.drawable.ic_action_rename, single != null) {
 
                 actions.renaming = single
 
@@ -853,13 +853,13 @@ fun FileActionBar(entries: List<FileEntry>, actions: FileActions) {
 
             // Folders cannot be shared.
 
-            BarAction("Share", R.drawable.ic\_action\_share, chosen.none { it.isDir }) {
+            BarAction("Share", R.drawable.ic_action_share, chosen.none { it.isDir }) {
 
                 shareFiles(context, chosen.map { it.path })
 
             },
 
-            BarAction("More", R.drawable.ic\_action\_more, menu = moreMenu) { moreOpen = true },
+            BarAction("More", R.drawable.ic_action_more, menu = moreMenu) { moreOpen = true },
 
         ),
 
@@ -885,13 +885,13 @@ fun SortButton(current: SortOrder, hiddenToggle: Boolean = false) {
 
     fun mark(on: Boolean): @Composable () -> Unit = {
 
-        if (on) Icon(painterResource(R.drawable.ic\_check), contentDescription = "Selected")
+        if (on) Icon(painterResource(R.drawable.ic_check), contentDescription = "Selected")
 
     }
 
     Box {
 
-        ToolbarButton(R.drawable.ic\_sort, "Sort") { open = true }
+        ToolbarButton(R.drawable.ic_sort, "Sort") { open = true }
 
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
 

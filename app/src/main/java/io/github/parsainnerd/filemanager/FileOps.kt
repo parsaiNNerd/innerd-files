@@ -619,7 +619,7 @@ object FileOps {
 
         val left = AtomicInteger(paths.size)
 
-        MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { \_, \_ ->
+        MediaScannerConnection.scanFile(context, paths.toTypedArray(), null) { _, _ ->
 
             if (left.decrementAndGet() == 0) scope.launch { revision++ }
 

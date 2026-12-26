@@ -155,11 +155,11 @@ import kotlinx.coroutines.withContext
 
 
 
-private const val MAX\_IMAGE\_DIM = 3072
+private const val MAX_IMAGE_DIM = 3072
 
-private const val FALLBACK\_IMAGE\_DIM = 1536
+private const val FALLBACK_IMAGE_DIM = 1536
 
-private const val MAX\_IMAGE\_ZOOM = 5f
+private const val MAX_IMAGE_ZOOM = 5f
 
 
 
@@ -245,17 +245,17 @@ fun MediaViewerOverlay(session: MediaSession, onClose: () -> Unit) {
 
         if (session.fullscreen) {
 
-            activity.requestedOrientation = ActivityInfo.SCREEN\_ORIENTATION\_SENSOR\_LANDSCAPE
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
             controller.systemBarsBehavior =
 
-                WindowInsetsControllerCompat.BEHAVIOR\_SHOW\_TRANSIENT\_BARS\_BY\_SWIPE
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
             controller.hide(WindowInsetsCompat.Type.systemBars())
 
         } else {
 
-            activity.requestedOrientation = ActivityInfo.SCREEN\_ORIENTATION\_UNSPECIFIED
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
             controller.show(WindowInsetsCompat.Type.systemBars())
 
@@ -275,7 +275,7 @@ fun MediaViewerOverlay(session: MediaSession, onClose: () -> Unit) {
 
             if (activity != null) {
 
-                activity.requestedOrientation = ActivityInfo.SCREEN\_ORIENTATION\_UNSPECIFIED
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
                 WindowCompat.getInsetsController(activity.window, view)
 
@@ -539,7 +539,7 @@ fun MediaViewerOverlay(session: MediaSession, onClose: () -> Unit) {
 
                     actions = {
 
-                        ToolbarButton(R.drawable.ic\_action\_share, "Share") {
+                        ToolbarButton(R.drawable.ic_action_share, "Share") {
 
                             interactionTick++
 
@@ -547,7 +547,7 @@ fun MediaViewerOverlay(session: MediaSession, onClose: () -> Unit) {
 
                         }
 
-                        ToolbarButton(R.drawable.ic\_info, "Details") {
+                        ToolbarButton(R.drawable.ic_info, "Details") {
 
                             interactionTick++
 
@@ -557,7 +557,7 @@ fun MediaViewerOverlay(session: MediaSession, onClose: () -> Unit) {
 
                         Box {
 
-                            ToolbarButton(R.drawable.ic\_action\_more, "More") {
+                            ToolbarButton(R.drawable.ic_action_more, "More") {
 
                                 interactionTick++
 
@@ -855,7 +855,7 @@ private fun ImagePage(
 
                                 val centroid = event.calculateCentroid(useCurrent = false)
 
-                                val nextScale = (scale * zoom).coerceIn(1f, MAX\_IMAGE\_ZOOM)
+                                val nextScale = (scale * zoom).coerceIn(1f, MAX_IMAGE_ZOOM)
 
                                 val ratio = if (scale > 0f) nextScale / scale else 1f
 
@@ -1067,7 +1067,7 @@ private fun AnimatedImageContent(drawable: Drawable, modifier: Modifier) {
 
         drawable.callback = callback
 
-        if (Build.VERSION.SDK\_INT >= 28 \&\& drawable is AnimatedImageDrawable) {
+        if (Build.VERSION.SDK_INT >= 28 \&\& drawable is AnimatedImageDrawable) {
 
             drawable.start()
 
@@ -1075,7 +1075,7 @@ private fun AnimatedImageContent(drawable: Drawable, modifier: Modifier) {
 
         onDispose {
 
-            if (Build.VERSION.SDK\_INT >= 28 \&\& drawable is AnimatedImageDrawable) {
+            if (Build.VERSION.SDK_INT >= 28 \&\& drawable is AnimatedImageDrawable) {
 
                 drawable.stop()
 
@@ -1127,37 +1127,37 @@ private fun decodeImageFile(path: String): DecodedImage {
 
     return try {
 
-        if (Build.VERSION.SDK\_INT >= 28) {
+        if (Build.VERSION.SDK_INT >= 28) {
 
-            decodeWithImageDecoder(file, MAX\_IMAGE\_DIM)
+            decodeWithImageDecoder(file, MAX_IMAGE_DIM)
 
         } else {
 
-            decodeWithBitmapFactory(file, MAX\_IMAGE\_DIM)
+            decodeWithBitmapFactory(file, MAX_IMAGE_DIM)
 
         }
 
-    } catch (\_: OutOfMemoryError) {
+    } catch (_: OutOfMemoryError) {
 
         try {
 
-            if (Build.VERSION.SDK\_INT >= 28) {
+            if (Build.VERSION.SDK_INT >= 28) {
 
-                decodeWithImageDecoder(file, FALLBACK\_IMAGE\_DIM)
+                decodeWithImageDecoder(file, FALLBACK_IMAGE_DIM)
 
             } else {
 
-                decodeWithBitmapFactory(file, FALLBACK\_IMAGE\_DIM)
+                decodeWithBitmapFactory(file, FALLBACK_IMAGE_DIM)
 
             }
 
-        } catch (\_: Throwable) {
+        } catch (_: Throwable) {
 
             DecodedImage.Failed("Image is too large to display")
 
         }
 
-    } catch (\_: Exception) {
+    } catch (_: Exception) {
 
         DecodedImage.Failed("Cannot display this image")
 
@@ -1169,11 +1169,11 @@ private fun decodeImageFile(path: String): DecodedImage {
 
 private fun decodeWithImageDecoder(file: File, maxDim: Int): DecodedImage {
 
-    if (Build.VERSION.SDK\_INT < 28) return decodeWithBitmapFactory(file, maxDim)
+    if (Build.VERSION.SDK_INT < 28) return decodeWithBitmapFactory(file, maxDim)
 
     val source = ImageDecoder.createSource(file)
 
-    val drawable = ImageDecoder.decodeDrawable(source) { decoder, info, \_ ->
+    val drawable = ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
 
         val w = info.size.width
 
@@ -1197,7 +1197,7 @@ private fun decodeWithImageDecoder(file: File, maxDim: Int): DecodedImage {
 
         if (!info.isAnimated) {
 
-            decoder.allocator = ImageDecoder.ALLOCATOR\_SOFTWARE
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
 
         }
 
@@ -1259,29 +1259,29 @@ private fun applyExifOrientation(bitmap: Bitmap, path: String): Bitmap {
 
         ExifInterface(path).getAttributeInt(
 
-            ExifInterface.TAG\_ORIENTATION,
+            ExifInterface.TAG_ORIENTATION,
 
-            ExifInterface.ORIENTATION\_NORMAL,
+            ExifInterface.ORIENTATION_NORMAL,
 
         )
 
-    }.getOrDefault(ExifInterface.ORIENTATION\_NORMAL)
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
     val matrix = Matrix()
 
     when (orientation) {
 
-        ExifInterface.ORIENTATION\_ROTATE\_90 -> matrix.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
 
-        ExifInterface.ORIENTATION\_ROTATE\_180 -> matrix.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
 
-        ExifInterface.ORIENTATION\_ROTATE\_270 -> matrix.postRotate(270f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
 
-        ExifInterface.ORIENTATION\_FLIP\_HORIZONTAL -> matrix.postScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
 
-        ExifInterface.ORIENTATION\_FLIP\_VERTICAL -> matrix.postScale(1f, -1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
 
-        ExifInterface.ORIENTATION\_TRANSPOSE -> {
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
 
             matrix.postRotate(90f)
 
@@ -1289,7 +1289,7 @@ private fun applyExifOrientation(bitmap: Bitmap, path: String): Bitmap {
 
         }
 
-        ExifInterface.ORIENTATION\_TRANSVERSE -> {
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
 
             matrix.postRotate(270f)
 
@@ -1335,7 +1335,7 @@ private fun VideoPage(
 
     val context = LocalContext.current
 
-    val prefs = remember { context.applicationContext.getSharedPreferences("video\_pos", Context.MODE\_PRIVATE) }
+    val prefs = remember { context.applicationContext.getSharedPreferences("video_pos", Context.MODE_PRIVATE) }
 
     val posKey = "${entry.path}|${entry.modifiedUnixSeconds}|${entry.sizeBytes}"
 
@@ -1441,9 +1441,9 @@ private fun VideoPage(
 
     DisposableEffect(lifecycleOwner, entry.path) {
 
-        val observer = LifecycleEventObserver { \_, event ->
+        val observer = LifecycleEventObserver { _, event ->
 
-            if (event == Lifecycle.Event.ON\_PAUSE || event == Lifecycle.Event.ON\_STOP) {
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
 
                 pauseAndSave()
 
@@ -1603,7 +1603,7 @@ private fun VideoPage(
 
                                         player.setSurface(s)
 
-                                        player.setOnVideoSizeChangedListener { \_, w, h ->
+                                        player.setOnVideoSizeChangedListener { _, w, h ->
 
                                             if (w > 0 \&\& h > 0) {
 
@@ -1651,7 +1651,7 @@ private fun VideoPage(
 
                                         }
 
-                                        player.setOnErrorListener { \_, \_, \_ ->
+                                        player.setOnErrorListener { _, _, _ ->
 
                                             error = "Cannot play this video"
 
@@ -1883,7 +1883,7 @@ private fun VideoPage(
 
                         Icon(
 
-                            painterResource(if (isPlaying) R.drawable.ic\_pause else R.drawable.ic\_play),
+                            painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
 
                             contentDescription = if (isPlaying) "Pause" else "Play",
 
@@ -1911,9 +1911,9 @@ private fun VideoPage(
 
                             painterResource(
 
-                                if (fullscreen) R.drawable.ic\_fullscreen\_exit
+                                if (fullscreen) R.drawable.ic_fullscreen_exit
 
-                                else R.drawable.ic\_fullscreen,
+                                else R.drawable.ic_fullscreen,
 
                             ),
 
@@ -1965,25 +1965,25 @@ private fun setAsWallpaper(context: Context, path: String) {
 
             manager.getCropAndSetWallpaperIntent(uri)
 
-        } catch (\_: Exception) {
+        } catch (_: Exception) {
 
             val mime = mimeType(file.name)
 
-            Intent(Intent.ACTION\_ATTACH\_DATA)
+            Intent(Intent.ACTION_ATTACH_DATA)
 
                 .setDataAndType(uri, mime)
 
                 .putExtra("mimeType", mime)
 
-                .addFlags(Intent.FLAG\_GRANT\_READ\_URI\_PERMISSION)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
         }
 
-        intent.addFlags(Intent.FLAG\_GRANT\_READ\_URI\_PERMISSION)
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
         context.startActivity(intent)
 
-    } catch (\_: Exception) {
+    } catch (_: Exception) {
 
         FileOps.error = "No app can set this image as wallpaper"
 

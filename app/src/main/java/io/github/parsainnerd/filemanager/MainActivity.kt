@@ -193,15 +193,15 @@ class MainActivity : ComponentActivity() {
 
                         LaunchedEffect(long) {
 
-                            if (long \&\& Build.VERSION.SDK\_INT >= 33 \&\&
+                            if (long \&\& Build.VERSION.SDK_INT >= 33 \&\&
 
-                                checkSelfPermission(Manifest.permission.POST\_NOTIFICATIONS) !=
+                                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
 
-                                PackageManager.PERMISSION\_GRANTED
+                                PackageManager.PERMISSION_GRANTED
 
                             ) {
 
-                                askNotifications.launch(Manifest.permission.POST\_NOTIFICATIONS)
+                                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
 
                             }
 
@@ -253,15 +253,15 @@ class MainActivity : ComponentActivity() {
 
     private fun hasAccess(): Boolean =
 
-        if (Build.VERSION.SDK\_INT >= 30) {
+        if (Build.VERSION.SDK_INT >= 30) {
 
             Environment.isExternalStorageManager()
 
         } else {
 
-            checkSelfPermission(Manifest.permission.READ\_EXTERNAL\_STORAGE) ==
+            checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
 
-                PackageManager.PERMISSION\_GRANTED
+                PackageManager.PERMISSION_GRANTED
 
         }
 
@@ -269,13 +269,13 @@ class MainActivity : ComponentActivity() {
 
     private fun requestAccess() {
 
-        if (Build.VERSION.SDK\_INT >= 30) {
+        if (Build.VERSION.SDK_INT >= 30) {
 
             startActivity(
 
                 Intent(
 
-                    Settings.ACTION\_MANAGE\_APP\_ALL\_FILES\_ACCESS\_PERMISSION,
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
 
                     Uri.parse("package:$packageName"),
 
@@ -289,9 +289,9 @@ class MainActivity : ComponentActivity() {
 
                 arrayOf(
 
-                    Manifest.permission.READ\_EXTERNAL\_STORAGE,
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
 
-                    Manifest.permission.WRITE\_EXTERNAL\_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE,
 
                 )
 
@@ -339,7 +339,7 @@ private fun rootOf(screen: Screen): String =
 
     if (screen == Screen.DOWNLOADS) {
 
-        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY\_DOWNLOADS).absolutePath
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
 
     } else {
 
@@ -621,7 +621,7 @@ private fun Browser(
 
     val key = media?.name ?: path
 
-    val sort = Prefs.sort ?: if (media == null) BY\_NAME else NEWEST\_FIRST
+    val sort = Prefs.sort ?: if (media == null) BY_NAME else NEWEST_FIRST
 
     val showHidden = Prefs.showHidden
 
@@ -723,7 +723,7 @@ private fun Browser(
 
                         else -> listDirChunked(
 
-                            path, sort, showHidden, FIRST\_CHUNK.toUInt(),
+                            path, sort, showHidden, FIRST_CHUNK.toUInt(),
 
                             object : ListListener {
 
@@ -907,7 +907,7 @@ private fun Browser(
 
                         if (media == null) {
 
-                            ToolbarButton(R.drawable.ic\_search, "Search", onSearch)
+                            ToolbarButton(R.drawable.ic_search, "Search", onSearch)
 
                         }
 
@@ -915,7 +915,7 @@ private fun Browser(
 
                             ToolbarButton(
 
-                                if (grid) R.drawable.ic\_list else R.drawable.ic\_grid,
+                                if (grid) R.drawable.ic_list else R.drawable.ic_grid,
 
                                 if (grid) "Show as list" else "Show as grid",
 
@@ -927,7 +927,7 @@ private fun Browser(
 
                         if (media == null) {
 
-                            ToolbarButton(R.drawable.ic\_add, "New folder") { creating = true }
+                            ToolbarButton(R.drawable.ic_add, "New folder") { creating = true }
 
                         }
 

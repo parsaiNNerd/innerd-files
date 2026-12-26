@@ -35,11 +35,11 @@ import java.nio.charset.CodingErrorAction
 
 
 
-val IMAGE\_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")
+val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif")
 
-val VIDEO\_EXTENSIONS = setOf("mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v")
+val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v")
 
-val TEXT\_EXTENSIONS = setOf(
+val TEXT_EXTENSIONS = setOf(
 
     "txt", "md", "log", "json", "xml", "html", "htm", "csv", "tsv",
 
@@ -61,11 +61,11 @@ fun fileExtension(name: String): String = name.substringAfterLast('.', "").lower
 
 
 
-fun isImageFile(name: String): Boolean = fileExtension(name) in IMAGE\_EXTENSIONS
+fun isImageFile(name: String): Boolean = fileExtension(name) in IMAGE_EXTENSIONS
 
 
 
-fun isVideoFile(name: String): Boolean = fileExtension(name) in VIDEO\_EXTENSIONS
+fun isVideoFile(name: String): Boolean = fileExtension(name) in VIDEO_EXTENSIONS
 
 
 
@@ -73,7 +73,7 @@ fun isMediaFile(name: String): Boolean = isImageFile(name) || isVideoFile(name)
 
 
 
-fun isTextExtension(name: String): Boolean = fileExtension(name) in TEXT\_EXTENSIONS
+fun isTextExtension(name: String): Boolean = fileExtension(name) in TEXT_EXTENSIONS
 
 
 
@@ -135,7 +135,7 @@ fun isPlainTextFile(path: String): Boolean = runCatching {
 
     }
 
-    val decoder = Charsets.UTF\_8.newDecoder()
+    val decoder = Charsets.UTF_8.newDecoder()
 
         .onMalformedInput(CodingErrorAction.REPORT)
 
@@ -271,7 +271,7 @@ object ViewerState {
 
         val savedSize = context.applicationContext
 
-            .getSharedPreferences("text\_viewer", Context.MODE\_PRIVATE)
+            .getSharedPreferences("text_viewer", Context.MODE_PRIVATE)
 
             .getFloat("fontSize", 14f)
 

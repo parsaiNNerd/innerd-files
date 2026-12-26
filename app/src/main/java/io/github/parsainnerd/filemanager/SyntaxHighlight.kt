@@ -257,7 +257,7 @@ fun highlightFullBuffer(
 
     val group = langGroup(ext)
 
-    if (group != null \&\& text.length <= 100\_000) {
+    if (group != null \&\& text.length <= 100_000) {
 
         val colors = SyntaxColors(dark)
 
@@ -403,7 +403,7 @@ private fun AnnotatedString.Builder.highlightCode(
 
             val start = i
 
-            while (i < n \&\& (line\[i].isLetterOrDigit() || line\[i] == '.' || line\[i] == '\_')) i++
+            while (i < n \&\& (line\[i].isLetterOrDigit() || line\[i] == '.' || line\[i] == '_')) i++
 
             addStyle(SpanStyle(color = colors.number), start, i)
 
@@ -411,11 +411,11 @@ private fun AnnotatedString.Builder.highlightCode(
 
         }
 
-        if (c.isLetter() || c == '\_') {
+        if (c.isLetter() || c == '_') {
 
             val start = i
 
-            while (i < n \&\& (line\[i].isLetterOrDigit() || line\[i] == '\_')) i++
+            while (i < n \&\& (line\[i].isLetterOrDigit() || line\[i] == '_')) i++
 
             if (line.substring(start, i) in keywords) {
 

@@ -127,13 +127,13 @@ import kotlinx.coroutines.withContext
 
 
 
-private const val MAX\_EDIT\_BYTES = 5L * 1024 * 1024
+private const val MAX_EDIT_BYTES = 5L * 1024 * 1024
 
-private const val MAX\_VIEW\_BYTES = 15L * 1024 * 1024
+private const val MAX_VIEW_BYTES = 15L * 1024 * 1024
 
-private const val MAX\_SEARCH\_MATCHES = 5000
+private const val MAX_SEARCH_MATCHES = 5000
 
-private const val MAX\_UNDO = 60
+private const val MAX_UNDO = 60
 
 
 
@@ -255,7 +255,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
         context.applicationContext
 
-            .getSharedPreferences("text\_viewer", Context.MODE\_PRIVATE)
+            .getSharedPreferences("text_viewer", Context.MODE_PRIVATE)
 
             .edit()
 
@@ -273,7 +273,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
         if (reason != null) {
 
-            Toast.makeText(context, reason, Toast.LENGTH\_LONG).show()
+            Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
 
             return
 
@@ -359,7 +359,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                     FileOps.notifyFileUpdated(updatedFile.absolutePath)
 
-                    Toast.makeText(context, "Saved", Toast.LENGTH\_SHORT).show()
+                    Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
 
                     then?.invoke()
 
@@ -403,7 +403,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
             if (!coalesce) {
 
-                if (session.undoStack.size >= MAX\_UNDO) session.undoStack.removeAt(0)
+                if (session.undoStack.size >= MAX_UNDO) session.undoStack.removeAt(0)
 
                 session.undoStack.add(prev)
 
@@ -623,7 +623,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                             ) {
 
-                                Icon(painterResource(R.drawable.ic\_undo), contentDescription = "Undo")
+                                Icon(painterResource(R.drawable.ic_undo), contentDescription = "Undo")
 
                             }
 
@@ -635,7 +635,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                             ) {
 
-                                Icon(painterResource(R.drawable.ic\_redo), contentDescription = "Redo")
+                                Icon(painterResource(R.drawable.ic_redo), contentDescription = "Redo")
 
                             }
 
@@ -647,7 +647,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                             ) {
 
-                                Icon(painterResource(R.drawable.ic\_save), contentDescription = "Save")
+                                Icon(painterResource(R.drawable.ic_save), contentDescription = "Save")
 
                             }
 
@@ -655,13 +655,13 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                             IconButton(onClick = { enterEdit() }) {
 
-                                Icon(painterResource(R.drawable.ic\_edit), contentDescription = "Edit")
+                                Icon(painterResource(R.drawable.ic_edit), contentDescription = "Edit")
 
                             }
 
                         }
 
-                        ToolbarButton(R.drawable.ic\_search, "Search") {
+                        ToolbarButton(R.drawable.ic_search, "Search") {
 
                             session.searching = !session.searching
 
@@ -671,7 +671,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                         Box {
 
-                            ToolbarButton(R.drawable.ic\_action\_more, "More") { menuOpen = true }
+                            ToolbarButton(R.drawable.ic_action_more, "More") { menuOpen = true }
 
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
 
@@ -837,7 +837,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                             ) {
 
-                                Icon(painterResource(R.drawable.ic\_arrow\_up), contentDescription = "Previous")
+                                Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = "Previous")
 
                             }
 
@@ -849,7 +849,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                             ) {
 
-                                Icon(painterResource(R.drawable.ic\_arrow\_down), contentDescription = "Next")
+                                Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Next")
 
                             }
 
@@ -865,7 +865,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                             ) {
 
-                                Icon(painterResource(R.drawable.ic\_close), contentDescription = "Close search")
+                                Icon(painterResource(R.drawable.ic_close), contentDescription = "Close search")
 
                             }
 
@@ -1519,7 +1519,7 @@ private fun findLineMatches(lines: List<String>, query: String): List<TextMatch>
 
             out.add(TextMatch(lineIdx, col, 0))
 
-            if (out.size >= MAX\_SEARCH\_MATCHES) return out
+            if (out.size >= MAX_SEARCH_MATCHES) return out
 
             from = col + query.length.coerceAtLeast(1)
 
@@ -1549,7 +1549,7 @@ private fun findBufferMatches(text: String, query: String): List<TextMatch> {
 
         out.add(TextMatch(0, 0, pos))
 
-        if (out.size >= MAX\_SEARCH\_MATCHES) return out
+        if (out.size >= MAX_SEARCH_MATCHES) return out
 
         from = pos + query.length.coerceAtLeast(1)
 
@@ -1569,9 +1569,9 @@ private fun readTextFile(path: String): Result<LoadedText> = runCatching {
 
     val length = file.length()
 
-    val truncated = length > MAX\_VIEW\_BYTES
+    val truncated = length > MAX_VIEW_BYTES
 
-    val toRead = minOf(length, MAX\_VIEW\_BYTES).toInt()
+    val toRead = minOf(length, MAX_VIEW_BYTES).toInt()
 
     val bytes = ByteArray(toRead)
 
@@ -1613,7 +1613,7 @@ private fun readTextFile(path: String): Result<LoadedText> = runCatching {
 
         } else {
 
-            val decoder = Charsets.UTF\_8.newDecoder()
+            val decoder = Charsets.UTF_8.newDecoder()
 
                 .onMalformedInput(CodingErrorAction.REPORT)
 
@@ -1635,7 +1635,7 @@ private fun readTextFile(path: String): Result<LoadedText> = runCatching {
 
                 invalidUtf8 = true
 
-                String(actual, payloadOffset, payloadLen, Charsets.UTF\_8)
+                String(actual, payloadOffset, payloadLen, Charsets.UTF_8)
 
             } else {
 
@@ -1657,7 +1657,7 @@ private fun readTextFile(path: String): Result<LoadedText> = runCatching {
 
             truncated -> "Large file (> 15 MB) — showing first 15 MB (view-only)"
 
-            length > MAX\_EDIT\_BYTES -> "Large file (> 5 MB) — view-only"
+            length > MAX_EDIT_BYTES -> "Large file (> 5 MB) — view-only"
 
             invalidUtf8 -> "Not valid UTF-8 — view-only"
 
@@ -1705,7 +1705,7 @@ private fun writeTextAtomically(
 
     val body = if (useCrLf) text.replace("\\n", "\\r\\n") else text
 
-    val payload = body.toByteArray(Charsets.UTF\_8)
+    val payload = body.toByteArray(Charsets.UTF_8)
 
     val temp = File(parent, ".${target.name}.${System.nanoTime()}.tmp")
 
@@ -1735,13 +1735,13 @@ private fun writeTextAtomically(
 
                 target.toPath(),
 
-                StandardCopyOption.REPLACE\_EXISTING,
+                StandardCopyOption.REPLACE_EXISTING,
 
-                StandardCopyOption.ATOMIC\_MOVE,
+                StandardCopyOption.ATOMIC_MOVE,
 
             )
 
-        } catch (\_: AtomicMoveNotSupportedException) {
+        } catch (_: AtomicMoveNotSupportedException) {
 
             Files.move(
 
@@ -1749,7 +1749,7 @@ private fun writeTextAtomically(
 
                 target.toPath(),
 
-                StandardCopyOption.REPLACE\_EXISTING,
+                StandardCopyOption.REPLACE_EXISTING,
 
             )
 
