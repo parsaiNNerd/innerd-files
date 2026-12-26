@@ -23,7 +23,7 @@ pub use archive::{compress_items, compress_items_job, extract_zip, extract_zip_j
 pub use progress::{CancelToken, Progress, ProgressListener};
 use progress::Tracker;
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Debug, Clone, uniffi::Record)]
 pub struct FileEntry {
     pub name: String,
     pub path: String,
@@ -204,6 +204,66 @@ pub fn list_dir_sorted(
         };
         entries.push(entry_from(&full, &meta));
     }
+    sort_entries(&mut entries, sort);
+    Ok(entries)
+}
+
+#[uniffi::export(callback_interface)]
+pub trait ListListener: Send + Sync {
+    /// The first items of a large folder, already in their final order.
+    fn on_first(&self, entries: Vec<FileEntry>);
+}
+
+/// Same result as `list_dir_sorted`. When sorting by name or type, a folder
+/// with more than `first` items also hands over its first `first` items before
+/// the sizes and dates of the rest are read. Date and size order need every
+/// item read first, so they report nothing early.
+#[uniffi::export]
+pub fn list_dir_chunked(
+    path: String,
+    sort: SortOrder,
+    show_hidden: bool,
+    first: u32,
+    listener: Box<dyn ListListener>,
+) -> Result<Vec<FileEntry>, FileError> {
+    let first = first as usize;
+    if first == 0 || !matches!(sort.key, SortKey::Name | SortKey::Type) {
+        return list_dir_sorted(path, sort, show_hidden);
+    }
+    // Names and kinds come with the folder listing, without a look at each file.
+    let mut items = Vec::new();
+    for item in fs::read_dir(Path::new(&path))? {
+        let item = item?;
+        let name = item.file_name();
+        if !is_visible(&name, show_hidden) {
+            continue;
+        }
+        let Ok(kind) = item.file_type() else { continue };
+        let is_dir = if kind.is_symlink() {
+            fs::metadata(item.path()).is_ok_and(|m| m.is_dir())
+        } else {
+            kind.is_dir()
+        };
+        items.push((name.to_string_lossy().into_owned(), is_dir, item));
+    }
+    items.sort_by(|a, b| {
+        compare((&a.0, a.1, 0, 0), (&b.0, b.1, 0, 0), sort).then_with(|| a.0.cmp(&b.0))
+    });
+    let large = items.len() > first;
+    let mut reported = false;
+    let mut entries = Vec::with_capacity(items.len());
+    for (_, _, item) in items {
+        if large && !reported && entries.len() == first {
+            listener.on_first(entries.clone());
+            reported = true;
+        }
+        let full = item.path();
+        let Ok(meta) = fs::metadata(&full).or_else(|_| item.metadata()) else {
+            continue;
+        };
+        entries.push(entry_from(&full, &meta));
+    }
+    // Already in order, unless something changed while it was being read.
     sort_entries(&mut entries, sort);
     Ok(entries)
 }
@@ -1250,6 +1310,50 @@ pub(crate) mod tests {
         assert_eq!(names, ["zeta", "A.txt", "b.txt"]);
         assert_eq!(list[2].size_bytes, 2);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    struct FirstItems(Arc<Mutex<Vec<Vec<FileEntry>>>>);
+
+    impl ListListener for FirstItems {
+        fn on_first(&self, entries: Vec<FileEntry>) {
+            self.0.lock().unwrap().push(entries);
+        }
+    }
+
+    #[test]
+    fn chunked_list_reports_an_exact_prefix_then_everything() {
+        let t = Temp::new();
+        t.dir("d/sub10");
+        t.dir("d/sub2");
+        for i in 0..30 {
+            let kind = if i % 2 == 0 { "txt" } else { "jpg" };
+            t.file(&format!("d/File{i}.{kind}"), &"x".repeat(i));
+        }
+        t.file("d/.hidden", "");
+        let paths = |list: &[FileEntry]| list.iter().map(|e| e.path.clone()).collect::<Vec<_>>();
+        for key in [SortKey::Name, SortKey::Type, SortKey::Date, SortKey::Size] {
+            for ascending in [true, false] {
+                let sort = SortOrder { key, ascending, folders_first: true };
+                let seen = Arc::new(Mutex::new(Vec::new()));
+                let listener = Box::new(FirstItems(seen.clone()));
+                let all = list_dir_chunked(t.path("d"), sort, false, 5, listener).unwrap();
+                let plain = list_dir_sorted(t.path("d"), sort, false).unwrap();
+                assert_eq!(paths(&all), paths(&plain));
+                assert_eq!(all.len(), 32);
+                let seen = seen.lock().unwrap();
+                if matches!(key, SortKey::Name | SortKey::Type) {
+                    assert_eq!(seen.len(), 1);
+                    assert_eq!(paths(&seen[0]), paths(&plain[..5]));
+                } else {
+                    assert!(seen.is_empty());
+                }
+            }
+        }
+        // A folder that fits in one chunk reports nothing early.
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let listener = Box::new(FirstItems(seen.clone()));
+        list_dir_chunked(t.path("d"), DEFAULT_SORT, false, 32, listener).unwrap();
+        assert!(seen.lock().unwrap().is_empty());
     }
 
     #[test]

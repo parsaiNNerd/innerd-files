@@ -1,0 +1,42 @@
+# Written by hand (not recorded on a device). H = hot, S = startup,
+# P = after startup. Compose and AndroidX ship their own profiles.
+
+# Start: activity, theme, preferences, file operation state.
+HSPLio/github/parsainnerd/filemanager/MainActivity*;->**(**)**
+Lio/github/parsainnerd/filemanager/MainActivity*;
+HSPLio/github/parsainnerd/filemanager/ComposableSingletons*;->**(**)**
+Lio/github/parsainnerd/filemanager/ComposableSingletons*;
+HSPLio/github/parsainnerd/filemanager/ThemeKt*;->**(**)**
+Lio/github/parsainnerd/filemanager/ThemeKt*;
+HSPLio/github/parsainnerd/filemanager/ThemeMode*;->**(**)**
+Lio/github/parsainnerd/filemanager/ThemeMode*;
+HSPLio/github/parsainnerd/filemanager/Prefs*;->**(**)**
+Lio/github/parsainnerd/filemanager/Prefs*;
+HSPLio/github/parsainnerd/filemanager/FileOps*;->**(**)**
+Lio/github/parsainnerd/filemanager/FileOps*;
+HSPLio/github/parsainnerd/filemanager/Screen*;->**(**)**
+Lio/github/parsainnerd/filemanager/Screen*;
+
+# Homepage.
+HSPLio/github/parsainnerd/filemanager/HomeScreenKt*;->**(**)**
+Lio/github/parsainnerd/filemanager/HomeScreenKt*;
+
+# Folder and category lists.
+HSPLio/github/parsainnerd/filemanager/ListsKt*;->**(**)**
+Lio/github/parsainnerd/filemanager/ListsKt*;
+HSPLio/github/parsainnerd/filemanager/ListCache*;->**(**)**
+Lio/github/parsainnerd/filemanager/ListCache*;
+HSPLio/github/parsainnerd/filemanager/MediaQueriesKt*;->**(**)**
+Lio/github/parsainnerd/filemanager/MediaQueriesKt*;
+HSPLio/github/parsainnerd/filemanager/ThumbnailsKt*;->**(**)**
+Lio/github/parsainnerd/filemanager/ThumbnailsKt*;
+HSPLio/github/parsainnerd/filemanager/ThumbnailDisk*;->**(**)**
+Lio/github/parsainnerd/filemanager/ThumbnailDisk*;
+
+# Search entry.
+HSPLio/github/parsainnerd/filemanager/SearchScreenKt*;->**(**)**
+Lio/github/parsainnerd/filemanager/SearchScreenKt*;
+
+# The bridge to Rust, loaded by the first folder or search.
+HSPLio/github/parsainnerd/filemanager/core/**->**(**)**
+Lio/github/parsainnerd/filemanager/core/**;

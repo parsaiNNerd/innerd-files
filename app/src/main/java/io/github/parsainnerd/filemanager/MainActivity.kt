@@ -30,9 +30,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.parsainnerd.filemanager.core.FileEntry
+import io.github.parsainnerd.filemanager.core.ListListener
 import io.github.parsainnerd.filemanager.core.SortOrder
+import io.github.parsainnerd.filemanager.core.listDirChunked
 import io.github.parsainnerd.filemanager.core.listDirSorted
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -275,6 +280,8 @@ private data class Loaded(
     val key: String,
     val sort: SortOrder,
     val result: Result<List<FileEntry>>,
+    /** Only the first items; the rest are still being read. */
+    val partial: Boolean = false,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -311,24 +318,62 @@ private fun Browser(
         return Loaded(key, sort, Result.success(list))
     }
 
+    /** Early items must not pull a list that is scrolled down back to the top. */
+    fun atTop(): Boolean {
+        val list = scrolls["$key|$sort"]
+        val cells = grids["$key|$sort"]
+        return (list == null ||
+            list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) &&
+            (cells == null ||
+                cells.firstVisibleItemIndex == 0 && cells.firstVisibleItemScrollOffset == 0)
+    }
+
     val first = remember { cacheName?.let { usable(ListCache.recall(it, cacheHidden)) } }
     val loaded by produceState(first, key, sort, showHidden, refresh, FileOps.revision) {
         if (cacheName != null && value?.key != key) {
             val saved = withContext(Dispatchers.IO) {
-                ListCache.read(context, cacheName, cacheHidden)
+                usable(ListCache.read(context, cacheName, cacheHidden))
             }
-            usable(saved)?.let { value = it }
+            saved?.let { value = it }
         }
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val list =
-                    if (media != null) queryMedia(context, media, sort)
-                    else listDirSorted(path, sort, showHidden)
-                if (cacheName != null) {
-                    ListCache.store(context, cacheName, cacheHidden, ListCache.Saved(sort, list))
+        // Early items only when this list is not on screen yet. A reload keeps
+        // the complete list, and a selection is never cut down to a part.
+        val wantFirst = (value?.key != key || value?.sort != sort) &&
+            FileOps.selection == null && atTop()
+        val result = coroutineScope {
+            val early = CompletableDeferred<List<FileEntry>?>()
+            val work = async(Dispatchers.IO) {
+                val report: ((List<FileEntry>) -> Unit)? =
+                    if (wantFirst) { items -> early.complete(items) } else null
+                val loadedList = runCatching {
+                    val list = when {
+                        media != null -> queryMedia(context, media, sort, report)
+                        report == null -> listDirSorted(path, sort, showHidden)
+                        else -> listDirChunked(
+                            path, sort, showHidden, FIRST_CHUNK.toUInt(),
+                            object : ListListener {
+                                override fun onFirst(entries: List<FileEntry>) = report(entries)
+                            },
+                        )
+                    }
+                    if (cacheName != null) {
+                        ListCache.store(
+                            context, cacheName, cacheHidden, ListCache.Saved(sort, list),
+                        )
+                    }
+                    list
                 }
-                list
+                // Nothing early for a small list or an error.
+                early.complete(null)
+                loadedList
             }
+            // Shown from here, not from the reading thread, so that a list the
+            // user has already left can never appear.
+            val head = early.await()
+            if (head != null && !work.isCompleted) {
+                value = Loaded(key, sort, Result.success(head), partial = true)
+            }
+            work.await()
         }
         val fresh = Loaded(key, sort, result)
         if (cacheName != null && value != fresh) {
@@ -357,6 +402,7 @@ private fun Browser(
     val current = loaded?.takeIf { it.key == key }
     val result = current?.result
     val entries = result?.getOrNull()
+    val partial = current?.partial == true
     val selection = FileOps.selection
     val canUseGrid = screen == Screen.IMAGES || screen == Screen.VIDEOS || screen == Screen.AUDIO
     val grid = canUseGrid && screen.name in Prefs.grids
@@ -387,6 +433,8 @@ private fun Browser(
                 SelectionBar(
                     count = all.count { FileOps.selection?.contains(it.path) == true },
                     onSelectAll = { FileOps.selection = all.map { it.path }.toSet() },
+                    // "All" has to mean the whole list.
+                    canSelectAll = !partial,
                 )
             } else {
                 TopAppBar(
@@ -430,6 +478,9 @@ private fun Browser(
                     actions = actions,
                     onOpenFolder = onOpenFolder,
                 )
+            }
+            if (partial) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
             }
         }
     }

@@ -119,8 +119,55 @@ jobs:
             exit 0
           fi
           tag="v0.1.${GITHUB_RUN_NUMBER}"
+
+          # Release notes. Nothing in this part may fail the build.
+          set +e
+          day=$(git log -1 --format=%cs 2>/dev/null)
+          [ -n "$day" ] || day=$(date -u +%F)
+
+          # The last entry under "## Changelog" in AGENTS.md, without its date.
+          whats_new=$(awk '
+            { sub(/\r$/, "") }
+            /^## Changelog[ \t]*$/ { inside = 1; next }
+            inside && /^## / { inside = 0 }
+            inside && /^- / { entry = $0; next }
+            inside && entry != "" && /^[ \t]+[^ \t]/ { entry = entry "\n" $0 }
+            END { print entry }
+          ' AGENTS.md 2>/dev/null | sed -E '1s/^- ([0-9]{4}-[0-9]{2}-[0-9]{2}:[ \t]*)?//')
+
+          # Otherwise the commit messages since the previous release.
+          if [ -z "${whats_new//[[:space:]]/}" ]; then
+            previous=$(gh release list --limit 100 --json tagName --jq '.[].tagName' 2>/dev/null \
+              | grep -E '^v0\.1\.[0-9]+$' \
+              | awk -F. -v now="$GITHUB_RUN_NUMBER" '$3 + 0 < now + 0' \
+              | sort -V | tail -n 1)
+            whats_new=""
+            if [ -n "$previous" ]; then
+              whats_new=$(gh api "repos/$GITHUB_REPOSITORY/compare/$previous...$GITHUB_SHA" \
+                --jq '.commits[].commit.message | split("\n")[0] | "- " + .' 2>/dev/null)
+              [ $? -eq 0 ] || whats_new=""
+            fi
+            [ -n "$whats_new" ] || whats_new=$(git log -1 --format='- %s' 2>/dev/null)
+            [ -n "$whats_new" ] || whats_new="- Maintenance update."
+          fi
+
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            printf '## %s (%s)\n\n' "$tag" "$day"
+            printf "### What's new\n\n%s\n\n" "$whats_new"
+            printf '### Download\n\n'
+            printf 'Signed APK for Android (arm64), attached below.\n\n'
+            printf 'It installs as an update over the previous version (same signing key). '
+            printf 'The first install may show a Play Protect warning.\n\n'
+            printf '[Full changelog](https://github.com/parsaiNNerd/innerd-files/blob/main/AGENTS.md)'
+            printf ' · [Website](https://parsainnerd.github.io/innerd-files)\n'
+          } > "$notes"
+          set -e
+
+          title="$tag ($day)"
           if gh release view "$tag" > /dev/null 2>&1; then
+            gh release edit "$tag" --title "$title" --notes-file "$notes"
             gh release upload "$tag" "${apks[@]}" --clobber
           else
-            gh release create "$tag" "${apks[@]}" --title "$tag" --target "$GITHUB_SHA" --notes "Signed APK for Android (arm64)."
+            gh release create "$tag" "${apks[@]}" --title "$title" --target "$GITHUB_SHA" --notes-file "$notes"
           fi

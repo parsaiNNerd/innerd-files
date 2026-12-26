@@ -10,6 +10,9 @@ import io.github.parsainnerd.filemanager.core.SortOrder
 
 private const val RECENT_COUNT = 50
 
+/** Large lists show this many items while the rest are still being read. */
+const val FIRST_CHUNK = 200
+
 private val documentExtensions = listOf(
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt",
     "rtf", "csv", "md", "odt", "ods", "odp", "epub",
@@ -30,9 +33,16 @@ enum class MediaList(val title: String) {
  * MediaStore only supplies the paths: size and date are read
  * from the file itself, and paths that no longer exist are dropped.
  * Hidden files and files in hidden folders are left out.
+ * With [onFirst], a large list also hands over its first [FIRST_CHUNK] items
+ * early: the indexed size and date decide which files are read first.
  * Blocking; call off the UI thread.
  */
-fun queryMedia(context: Context, list: MediaList, sort: SortOrder): List<FileEntry> {
+fun queryMedia(
+    context: Context,
+    list: MediaList,
+    sort: SortOrder,
+    onFirst: ((List<FileEntry>) -> Unit)? = null,
+): List<FileEntry> {
     val type = MediaStore.Files.FileColumns.MEDIA_TYPE
     val data = MediaStore.MediaColumns.DATA
     fun ofType(value: Int) = "$type = $value"
@@ -50,10 +60,26 @@ fun queryMedia(context: Context, list: MediaList, sort: SortOrder): List<FileEnt
     // Recent reads some extra rows in case the indexed dates are out of date.
     val limit = if (list == MediaList.RECENT) RECENT_COUNT * 2 else Int.MAX_VALUE
 
+    /** The file as it is now, or null if it is gone or not a regular file. */
+    fun read(path: String): FileEntry? {
+        val stat = runCatching { Os.stat(path) }.getOrNull() ?: return null
+        if (!OsConstants.S_ISREG(stat.st_mode)) return null
+        return FileEntry(
+            name = path.substringAfterLast('/'),
+            path = path,
+            isDir = false,
+            sizeBytes = stat.st_size.toULong(),
+            modifiedUnixSeconds = stat.st_mtime,
+        )
+    }
+
     val found = LinkedHashMap<String, FileEntry>()
+    // What the index says, when the list is to be read in sort order.
+    val indexed = ArrayList<FileEntry>()
+    val inOrder = onFirst != null && list != MediaList.RECENT
     val cursor = context.contentResolver.query(
         MediaStore.Files.getContentUri("external"),
-        arrayOf(data),
+        arrayOf(data, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED),
         selection,
         null,
         "${MediaStore.MediaColumns.DATE_MODIFIED} DESC",
@@ -62,15 +88,32 @@ fun queryMedia(context: Context, list: MediaList, sort: SortOrder): List<FileEnt
         while (found.size < limit && it.moveToNext()) {
             val path = it.getString(0) ?: continue
             if (path.contains("/.")) continue
-            val stat = runCatching { Os.stat(path) }.getOrNull() ?: continue
-            if (!OsConstants.S_ISREG(stat.st_mode)) continue
-            found[path] = FileEntry(
-                name = path.substringAfterLast('/'),
-                path = path,
-                isDir = false,
-                sizeBytes = stat.st_size.toULong(),
-                modifiedUnixSeconds = stat.st_mtime,
-            )
+            if (inOrder) {
+                indexed.add(
+                    FileEntry(
+                        name = path.substringAfterLast('/'),
+                        path = path,
+                        isDir = false,
+                        sizeBytes = it.getLong(1).coerceAtLeast(0).toULong(),
+                        modifiedUnixSeconds = it.getLong(2),
+                    ),
+                )
+            } else {
+                read(path)?.let { entry -> found[path] = entry }
+            }
+        }
+    }
+    if (inOrder) {
+        // The cursor is closed; only the files themselves are read from here.
+        if (indexed.size > FIRST_CHUNK) indexed.sortWith(comparator(sort))
+        var reported = false
+        for ((index, row) in indexed.withIndex()) {
+            val entry = read(row.path) ?: continue
+            found[row.path] = entry
+            if (!reported && found.size == FIRST_CHUNK && index < indexed.lastIndex) {
+                reported = true
+                onFirst?.invoke(found.values.sortedWith(comparator(sort)))
+            }
         }
     }
     val files =

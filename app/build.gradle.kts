@@ -90,4 +90,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
+    // Installs src/main/baseline-prof.txt for apps that did not come from Play.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 }

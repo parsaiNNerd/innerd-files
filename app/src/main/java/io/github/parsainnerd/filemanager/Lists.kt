@@ -294,13 +294,15 @@ class BarAction(
 /** Top bar of selection mode: close button, count and Select all. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SelectionBar(count: Int, onSelectAll: () -> Unit) {
+fun SelectionBar(count: Int, onSelectAll: () -> Unit, canSelectAll: Boolean = true) {
     TopAppBar(
         title = { Text("$count selected") },
         navigationIcon = {
             TextButton(onClick = { FileOps.selection = null }) { Text("✕") }
         },
-        actions = { TextButton(onClick = onSelectAll) { Text("Select all") } },
+        actions = {
+            TextButton(onClick = onSelectAll, enabled = canSelectAll) { Text("Select all") }
+        },
     )
 }
 

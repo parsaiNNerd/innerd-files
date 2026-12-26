@@ -114,6 +114,21 @@ A simple, lightweight Android file manager.
 Simple browse-only app first. Then Parsa asks for features one step at a
 time (copy, cut, remove, rename). Do not add features he did not ask for.
 
+## Changelog format (the release notes are read from it)
+
+- Every CI release takes "What's new" from the LAST entry under
+  `## Changelog`, so add new entries at the bottom and add one for every
+  push that changes the app.
+- One entry: `- YYYY-MM-DD: text`, on a line starting with `- `.
+  More lines of the same entry are indented by two or more spaces (indented
+  `- ` sub-bullets are fine). The date is left out of the notes.
+- Write it for the people who download the APK: what changed, in plain words.
+  Entries are public.
+- `## Changelog` is the exact heading, and no other line of the entry may
+  start with `## `.
+- A push without a new entry repeats the previous one. Commit messages since
+  the previous release are used only if no entry can be read.
+
 ## Rules for AI assistants
 
 - Read this file before doing anything. Check "Current status" for where
@@ -171,7 +186,11 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Code: `SearchScreen.kt`, `Prefs.kt`, `Thumbnails.kt`, `lib.rs` (all file work, batch functions return `BatchReport`), `FileOps.kt` (operations, clipboard, selection), `Lists.kt`, `TrashScreen.kt`, `OpenFiles.kt`, `FileDialogs.kt`, `FileDetails.kt`, `HomeScreen.kt`, `MediaQueries.kt`, `MainActivity.kt` (navigation, file lists).
 - APK opening uses REQUEST_INSTALL_PACKAGES; Android asks once to allow installs from this app.
 - Not implemented (only if Parsa asks): progress percent / cancel of file operations, foreground service for long copies, trash on SD card itself (SD items are copied to internal trash).
-- Next step: push to GitHub, check Actions, install the release APK and test search, folder Details, trash, thumbnails after a restart, Clear cache and the icon.
+- Added now, not yet built in CI or tested on the phone: release notes, Baseline Profile, early first items for large lists. 47 Rust tests and binding generation pass. The new Rust call and `queryMedia` were run from Kotlin on a PC with stand-ins for Android classes; Compose code was only syntax-checked. The release-notes script was run with a fake `gh`, not on GitHub.
+- Release notes: made inside the "Create GitHub Release" step; title `v0.1.<run> (commit date)`; a re-run edits the notes and replaces the APK.
+- Baseline Profile: `app/src/main/baseline-prof.txt`, written by hand, plus `androidx.profileinstaller:profileinstaller:1.4.1`. No extra keep rules (the library brings its own). The speed gain has not been measured. New screens used at start should be added to the file.
+- Large lists: the first 200 (`FIRST_CHUNK`) are shown early when a list is first opened. Folders: Rust `list_dir_chunked`, only for Name and Type sorts (Date and Size must read every item first). Categories: `queryMedia(onFirst)`, all sorts, ordered by the indexed size and date. "Select all" is off until the list is complete. No early items on reloads, while selecting or when the list is scrolled down. Recent (50) and search (streams, limit 500) are unchanged. Trash is not chunked.
+- Next step: push to GitHub, check Actions and the release notes, install the release APK and test a folder and a category with thousands of items (scroll, sort, Select all), cold start, search, trash, thumbnails and Clear cache.
 
 ## Changelog
 
@@ -200,3 +219,5 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - 2026-12-26: Claude added the Settings screen and trash auto-empty (requested by Parsa). Workflow unchanged.
 - 2026-12-26: Claude optimized size and speed: R8, category cache, streaming search (requested by Parsa). No new features; workflow unchanged.
 - 2026-12-26: Claude changed the icon to "iNN", added the parallel folder walk and the disk thumbnail cache (requested by Parsa). Workflow and R8 rules unchanged.
+- 2026-12-26: Large folders and categories show their first items sooner,
+  and the app is set up to start faster. Release pages now say what changed.
