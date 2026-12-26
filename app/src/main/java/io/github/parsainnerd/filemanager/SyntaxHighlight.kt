@@ -177,7 +177,7 @@ fun highlightTextLine(
 
     val group = langGroup(ext)
 
-    if (group != null \&\& line.length <= 2000) {
+    if (group != null && line.length <= 2000) {
 
         val colors = SyntaxColors(dark)
 
@@ -257,7 +257,7 @@ fun highlightFullBuffer(
 
     val group = langGroup(ext)
 
-    if (group != null \&\& text.length <= 100_000) {
+    if (group != null && text.length <= 100_000) {
 
         val colors = SyntaxColors(dark)
 
@@ -297,7 +297,7 @@ fun highlightFullBuffer(
 
         var count = 0
 
-        while (from <= text.length - query.length \&\& count < 5000) {
+        while (from <= text.length - query.length && count < 5000) {
 
             val found = text.indexOf(query, from, ignoreCase = true)
 
@@ -345,7 +345,7 @@ private fun AnnotatedString.Builder.highlightCode(
 
 ) {
 
-    val keywords = codeKeywords\[group].orEmpty()
+    val keywords = codeKeywords[group].orEmpty()
 
     val hashComment = group == "py" || group == "sh"
 
@@ -355,9 +355,9 @@ private fun AnnotatedString.Builder.highlightCode(
 
     while (i < n) {
 
-        val c = line\[i]
+        val c = line[i]
 
-        if (c == '/' \&\& i + 1 < n \&\& line\[i + 1] == '/') {
+        if (c == '/' && i + 1 < n && line[i + 1] == '/') {
 
             addStyle(SpanStyle(color = colors.comment), i, n)
 
@@ -365,7 +365,7 @@ private fun AnnotatedString.Builder.highlightCode(
 
         }
 
-        if (hashComment \&\& c == '#') {
+        if (hashComment && c == '#') {
 
             addStyle(SpanStyle(color = colors.comment), i, n)
 
@@ -381,9 +381,9 @@ private fun AnnotatedString.Builder.highlightCode(
 
             while (i < n) {
 
-                if (line\[i] == '\\\\' \&\& i + 1 < n) i += 2
+                if (line[i] == '\\\\' && i + 1 < n) i += 2
 
-                else if (line\[i] == c) {
+                else if (line[i] == c) {
 
                     i++
 
@@ -403,7 +403,7 @@ private fun AnnotatedString.Builder.highlightCode(
 
             val start = i
 
-            while (i < n \&\& (line\[i].isLetterOrDigit() || line\[i] == '.' || line\[i] == '_')) i++
+            while (i < n && (line[i].isLetterOrDigit() || line[i] == '.' || line[i] == '_')) i++
 
             addStyle(SpanStyle(color = colors.number), start, i)
 
@@ -415,7 +415,7 @@ private fun AnnotatedString.Builder.highlightCode(
 
             val start = i
 
-            while (i < n \&\& (line\[i].isLetterOrDigit() || line\[i] == '_')) i++
+            while (i < n && (line[i].isLetterOrDigit() || line[i] == '_')) i++
 
             if (line.substring(start, i) in keywords) {
 
@@ -443,7 +443,7 @@ private fun AnnotatedString.Builder.highlightJson(line: String, colors: SyntaxCo
 
     while (i < n) {
 
-        val c = line\[i]
+        val c = line[i]
 
         if (c == '"') {
 
@@ -453,9 +453,9 @@ private fun AnnotatedString.Builder.highlightJson(line: String, colors: SyntaxCo
 
             while (i < n) {
 
-                if (line\[i] == '\\\\' \&\& i + 1 < n) i += 2
+                if (line[i] == '\\\\' && i + 1 < n) i += 2
 
-                else if (line\[i] == '"') {
+                else if (line[i] == '"') {
 
                     i++
 
@@ -467,9 +467,9 @@ private fun AnnotatedString.Builder.highlightJson(line: String, colors: SyntaxCo
 
             var j = i
 
-            while (j < n \&\& line\[j] == ' ') j++
+            while (j < n && line[j] == ' ') j++
 
-            val isKey = j < n \&\& line\[j] == ':'
+            val isKey = j < n && line[j] == ':'
 
             addStyle(SpanStyle(color = if (isKey) colors.tag else colors.string), start, i)
 
@@ -477,13 +477,13 @@ private fun AnnotatedString.Builder.highlightJson(line: String, colors: SyntaxCo
 
         }
 
-        if (c.isDigit() || (c == '-' \&\& i + 1 < n \&\& line\[i + 1].isDigit())) {
+        if (c.isDigit() || (c == '-' && i + 1 < n && line[i + 1].isDigit())) {
 
             val start = i
 
             i++
 
-            while (i < n \&\& (line\[i].isDigit() || line\[i] in ".eE+-")) i++
+            while (i < n && (line[i].isDigit() || line[i] in ".eE+-")) i++
 
             addStyle(SpanStyle(color = colors.number), start, i)
 
@@ -495,7 +495,7 @@ private fun AnnotatedString.Builder.highlightJson(line: String, colors: SyntaxCo
 
             val start = i
 
-            while (i < n \&\& line\[i].isLetter()) i++
+            while (i < n && line[i].isLetter()) i++
 
             val word = line.substring(start, i)
 
@@ -537,15 +537,15 @@ private fun AnnotatedString.Builder.highlightXml(line: String, colors: SyntaxCol
 
         }
 
-        if (line\[i] == '<') {
+        if (line[i] == '<') {
 
             val start = i
 
             i++
 
-            if (i < n \&\& (line\[i] == '/' || line\[i] == '?')) i++
+            if (i < n && (line[i] == '/' || line[i] == '?')) i++
 
-            while (i < n \&\& !line\[i].isWhitespace() \&\& line\[i] != '>' \&\& line\[i] != '/') i++
+            while (i < n && !line[i].isWhitespace() && line[i] != '>' && line[i] != '/') i++
 
             addStyle(SpanStyle(color = colors.tag), start, i)
 
@@ -553,15 +553,15 @@ private fun AnnotatedString.Builder.highlightXml(line: String, colors: SyntaxCol
 
         }
 
-        if (line\[i] == '"' || line\[i] == '\\'') {
+        if (line[i] == '"' || line[i] == '\\'') {
 
-            val q = line\[i]
+            val q = line[i]
 
             val start = i
 
             i++
 
-            while (i < n \&\& line\[i] != q) i++
+            while (i < n && line[i] != q) i++
 
             if (i < n) i++
 
@@ -595,7 +595,7 @@ private fun AnnotatedString.Builder.highlightMarkdown(line: String, colors: Synt
 
     while (i < line.length) {
 
-        if (line\[i] == '`') {
+        if (line[i] == '`') {
 
             val end = line.indexOf('`', i + 1)
 

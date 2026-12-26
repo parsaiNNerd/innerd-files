@@ -199,7 +199,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
 
 
-    val isDirty = session.editing \&\& session.editorValue.text != session.savedText
+    val isDirty = session.editing && session.editorValue.text != session.savedText
 
 
 
@@ -391,15 +391,15 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
             val delta = next.text.length - prev.text.length
 
-            val coalesce = session.undoStack.isNotEmpty() \&\&
+            val coalesce = session.undoStack.isNotEmpty() &&
 
-                now - session.lastEditMs < 600L \&\&
+                now - session.lastEditMs < 600L &&
 
-                abs(delta) <= 2 \&\&
+                abs(delta) <= 2 &&
 
-                ((delta >= 0 \&\& session.lastEditDelta >= 0) ||
+                ((delta >= 0 && session.lastEditDelta >= 0) ||
 
-                    (delta < 0 \&\& session.lastEditDelta < 0))
+                    (delta < 0 && session.lastEditDelta < 0))
 
             if (!coalesce) {
 
@@ -643,7 +643,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                                 onClick = { performSave() },
 
-                                enabled = isDirty \&\& !session.saving,
+                                enabled = isDirty && !session.saving,
 
                             ) {
 
@@ -651,7 +651,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                             }
 
-                        } else if (session.loaded \&\& session.loadError == null) {
+                        } else if (session.loaded && session.loadError == null) {
 
                             IconButton(onClick = { enterEdit() }) {
 
@@ -877,7 +877,7 @@ fun TextViewerOverlay(session: TextSession, onClose: () -> Unit) {
 
                 session.readOnlyReason?.let { reason ->
 
-                    if (session.loaded \&\& session.loadError == null) {
+                    if (session.loaded && session.loadError == null) {
 
                         Surface(
 
@@ -1405,7 +1405,7 @@ private fun LineNumberGutter(
 
         for (i in text.indices) {
 
-            if (text\[i] == '\\n') list.add(i + 1)
+            if (text[i] == '\\n') list.add(i + 1)
 
         }
 
@@ -1465,7 +1465,7 @@ private fun LineNumberGutter(
 
             val mid = (lo + hi + 1) / 2
 
-            if (lineStarts\[mid] <= firstChar) lo = mid else hi = mid - 1
+            if (lineStarts[mid] <= firstChar) lo = mid else hi = mid - 1
 
         }
 
@@ -1473,7 +1473,7 @@ private fun LineNumberGutter(
 
         for (logicalIdx in lo until lineStarts.size) {
 
-            val offset = lineStarts\[logicalIdx]
+            val offset = lineStarts[logicalIdx]
 
             if (offset > lastChar) break
 
@@ -1507,7 +1507,7 @@ private fun findLineMatches(lines: List<String>, query: String): List<TextMatch>
 
     for (lineIdx in lines.indices) {
 
-        val line = lines\[lineIdx]
+        val line = lines[lineIdx]
 
         var from = 0
 
@@ -1591,13 +1591,13 @@ private fun readTextFile(path: String): Result<LoadedText> = runCatching {
 
         val actual = if (total == toRead) bytes else bytes.copyOf(total)
 
-        val hasBom = actual.size >= 3 \&\&
+        val hasBom = actual.size >= 3 &&
 
-            actual\[0] == 0xEF.toByte() \&\&
+            actual[0] == 0xEF.toByte() &&
 
-            actual\[1] == 0xBB.toByte() \&\&
+            actual[1] == 0xBB.toByte() &&
 
-            actual\[2] == 0xBF.toByte()
+            actual[2] == 0xBF.toByte()
 
         val payloadOffset = if (hasBom) 3 else 0
 

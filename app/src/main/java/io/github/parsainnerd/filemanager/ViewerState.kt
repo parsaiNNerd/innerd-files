@@ -81,7 +81,7 @@ fun isTextExtension(name: String): Boolean = fileExtension(name) in TEXT_EXTENSI
 
 fun isExtensionless(name: String): Boolean =
 
-    '.' !in name || (name.startsWith('.') \&\& '.' !in name.drop(1))
+    '.' !in name || (name.startsWith('.') && '.' !in name.drop(1))
 
 
 
@@ -123,11 +123,11 @@ fun isPlainTextFile(path: String): Boolean = runCatching {
 
     for (i in 0 until len) {
 
-        val b = buf\[i].toInt() and 0xFF
+        val b = buf[i].toInt() and 0xFF
 
         if (b == 0) return@runCatching false
 
-        if (b < 0x20 \&\& b != 0x09 \&\& b != 0x0A \&\& b != 0x0D \&\& b != 0x0C) {
+        if (b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D && b != 0x0C) {
 
             return@runCatching false
 
@@ -253,7 +253,7 @@ object ViewerState {
 
     fun openMedia(target: FileEntry, list: List<FileEntry>) {
 
-        val mediaItems = list.filter { !it.isDir \&\& isMediaFile(it.name) }
+        val mediaItems = list.filter { !it.isDir && isMediaFile(it.name) }
 
         val items = mediaItems.ifEmpty { listOf(target) }
 

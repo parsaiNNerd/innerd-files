@@ -73,7 +73,7 @@ import kotlinx.coroutines.withContext
 
 
 
-/** "Internal storage/Download" for the folder that holds \[path]. */
+/** "Internal storage/Download" for the folder that holds [path]. */
 
 fun folderLabel(path: String): String =
 
@@ -97,7 +97,7 @@ private fun select(key: String) {
 
 
 
-/** \[menu] is for items whose tap opens one, as in the trash. */
+/** [menu] is for items whose tap opens one, as in the trash. */
 
 @OptIn(ExperimentalFoundationApi::class)
 
@@ -161,7 +161,7 @@ private fun Pressable(
 
 /**
 
- * A row for a file, folder or trashed item. \[selected] is null outside
+ * A row for a file, folder or trashed item. [selected] is null outside
 
  * selection mode; inside it a checkbox is shown.
 
@@ -253,7 +253,7 @@ class FileActions {
 
 private fun isZip(entry: FileEntry) =
 
-    !entry.isDir \&\& entry.name.endsWith(".zip", ignoreCase = true)
+    !entry.isDir && entry.name.endsWith(".zip", ignoreCase = true)
 
 
 
@@ -871,9 +871,9 @@ fun FileActionBar(entries: List<FileEntry>, actions: FileActions) {
 
 /**
 
- * Sort button with its menu. \[current] is the order in use on this screen.
+ * Sort button with its menu. [current] is the order in use on this screen.
 
- * \[hiddenToggle] adds "Show hidden files", for folder lists and search.
+ * [hiddenToggle] adds "Show hidden files", for folder lists and search.
 
  */
 

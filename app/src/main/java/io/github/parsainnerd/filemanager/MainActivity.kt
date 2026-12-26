@@ -193,7 +193,7 @@ class MainActivity : ComponentActivity() {
 
                         LaunchedEffect(long) {
 
-                            if (long \&\& Build.VERSION.SDK_INT >= 33 \&\&
+                            if (long && Build.VERSION.SDK_INT >= 33 &&
 
                                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
 
@@ -505,11 +505,11 @@ private fun App(refresh: Int) {
 
         } else {
 
-            val inSubfolder = screen.media == null \&\& path != rootOf(screen)
+            val inSubfolder = screen.media == null && path != rootOf(screen)
 
             fun back() {
 
-                if (screen.media == null \&\& path == resultFolder) {
+                if (screen.media == null && path == resultFolder) {
 
                     resultFolder = null
 
@@ -629,11 +629,11 @@ private fun Browser(
 
     val cacheName = media?.name
 
-        ?: Screen.DOWNLOADS.name.takeIf { screen == Screen.DOWNLOADS \&\& path == rootOf(screen) }
+        ?: Screen.DOWNLOADS.name.takeIf { screen == Screen.DOWNLOADS && path == rootOf(screen) }
 
     // Media lists never hold hidden files, whatever the setting.
 
-    val cacheHidden = media == null \&\& showHidden
+    val cacheHidden = media == null && showHidden
 
 
 
@@ -663,17 +663,17 @@ private fun Browser(
 
     fun atTop(): Boolean {
 
-        val list = scrolls\["$key|$sort"]
+        val list = scrolls["$key|$sort"]
 
-        val cells = grids\["$key|$sort"]
+        val cells = grids["$key|$sort"]
 
         return (list == null ||
 
-            list.firstVisibleItemIndex == 0 \&\& list.firstVisibleItemScrollOffset == 0) \&\&
+            list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) &&
 
             (cells == null ||
 
-                cells.firstVisibleItemIndex == 0 \&\& cells.firstVisibleItemScrollOffset == 0)
+                cells.firstVisibleItemIndex == 0 && cells.firstVisibleItemScrollOffset == 0)
 
     }
 
@@ -683,7 +683,7 @@ private fun Browser(
 
     val loaded by produceState(first, key, sort, showHidden, refresh, FileOps.revision) {
 
-        if (cacheName != null \&\& value?.key != key) {
+        if (cacheName != null && value?.key != key) {
 
             val saved = withContext(Dispatchers.IO) {
 
@@ -699,9 +699,9 @@ private fun Browser(
 
         // the complete list, and a selection is never cut down to a part.
 
-        val wantFirst = (value?.key != key || value?.sort != sort) \&\&
+        val wantFirst = (value?.key != key || value?.sort != sort) &&
 
-            FileOps.selection == null \&\& atTop()
+            FileOps.selection == null && atTop()
 
         val result = coroutineScope {
 
@@ -763,7 +763,7 @@ private fun Browser(
 
             val head = early.await()
 
-            if (head != null \&\& !work.isCompleted) {
+            if (head != null && !work.isCompleted) {
 
                 value = Loaded(key, sort, Result.success(head), partial = true)
 
@@ -775,13 +775,13 @@ private fun Browser(
 
         val fresh = Loaded(key, sort, result)
 
-        if (cacheName != null \&\& value != fresh) {
+        if (cacheName != null && value != fresh) {
 
             // Someone at the top should see new files, not stay below them.
 
-            scrolls\["$key|$sort"]?.let {
+            scrolls["$key|$sort"]?.let {
 
-                if (it.firstVisibleItemIndex == 0 \&\& it.firstVisibleItemScrollOffset == 0) {
+                if (it.firstVisibleItemIndex == 0 && it.firstVisibleItemScrollOffset == 0) {
 
                     it.requestScrollToItem(0)
 
@@ -789,9 +789,9 @@ private fun Browser(
 
             }
 
-            grids\["$key|$sort"]?.let {
+            grids["$key|$sort"]?.let {
 
-                if (it.firstVisibleItemIndex == 0 \&\& it.firstVisibleItemScrollOffset == 0) {
+                if (it.firstVisibleItemIndex == 0 && it.firstVisibleItemScrollOffset == 0) {
 
                     it.requestScrollToItem(0)
 
@@ -833,7 +833,7 @@ private fun Browser(
 
     val canUseGrid = screen == Screen.IMAGES || screen == Screen.VIDEOS || screen == Screen.AUDIO
 
-    val grid = canUseGrid \&\& screen.name in Prefs.grids
+    val grid = canUseGrid && screen.name in Prefs.grids
 
     // A new order starts at the top again.
 

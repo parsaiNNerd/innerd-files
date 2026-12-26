@@ -77,7 +77,7 @@ data class Clip(val paths: List<String>, val cut: Boolean) {
 
     val label: String
 
-        get() = if (paths.size == 1) paths\[0].substringAfterLast('/') else "${paths.size} items"
+        get() = if (paths.size == 1) paths[0].substringAfterLast('/') else "${paths.size} items"
 
 }
 
@@ -99,7 +99,7 @@ fun Progress.percent(): Int? =
 
 
 
-/** The running operation. Only those with a \[token] report progress and can be cancelled. */
+/** The running operation. Only those with a [token] report progress and can be cancelled. */
 
 class Operation(val label: String, val token: CancelToken?) {
 
@@ -339,7 +339,7 @@ object FileOps {
 
                 forget(report.changed)
 
-                if (!report.cancelled \&\& report.failures.isEmpty()) onSuccess()
+                if (!report.cancelled && report.failures.isEmpty()) onSuccess()
 
             },
 
@@ -431,7 +431,7 @@ object FileOps {
 
             // Anything that failed stays in the trash for the next start.
 
-            if (report != null \&\& report.changed.isNotEmpty()) {
+            if (report != null && report.changed.isNotEmpty()) {
 
                 rescan(report.changed)
 
@@ -547,7 +547,7 @@ object FileOps {
 
                 onFailure = {
 
-                    if (it is FileException.AlreadyExists \&\& onExists != null) {
+                    if (it is FileException.AlreadyExists && onExists != null) {
 
                         onExists()
 
@@ -565,7 +565,7 @@ object FileOps {
 
             // Quick operations leave no notification behind.
 
-            if (long \&\& SystemClock.elapsedRealtime() - running.started > 500) outcome = ending
+            if (long && SystemClock.elapsedRealtime() - running.started > 500) outcome = ending
 
             operation = null
 

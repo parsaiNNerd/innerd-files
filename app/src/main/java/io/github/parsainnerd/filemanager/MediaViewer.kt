@@ -221,7 +221,7 @@ fun MediaViewerOverlay(session: MediaSession, onClose: () -> Unit) {
 
         currentZoomed = false
 
-        val item = session.items\[clamped]
+        val item = session.items[clamped]
 
         if (!isVideoFile(item.name)) {
 
@@ -235,7 +235,7 @@ fun MediaViewerOverlay(session: MediaSession, onClose: () -> Unit) {
 
 
 
-    // Apply fullscreen landscape \& transient system bars when requested for video.
+    // Apply fullscreen landscape & transient system bars when requested for video.
 
     LaunchedEffect(session.fullscreen, activity) {
 
@@ -291,7 +291,7 @@ fun MediaViewerOverlay(session: MediaSession, onClose: () -> Unit) {
 
     // Auto-hide overlay controls after inactivity (paused video keeps controls visible).
 
-    val isCurrentVideo = currentEntry != null \&\& isVideoFile(currentEntry.name)
+    val isCurrentVideo = currentEntry != null && isVideoFile(currentEntry.name)
 
     LaunchedEffect(
 
@@ -315,7 +315,7 @@ fun MediaViewerOverlay(session: MediaSession, onClose: () -> Unit) {
 
         if (menuOpen || detailsEntry != null || deleteConfirm != null) return@LaunchedEffect
 
-        if (isCurrentVideo \&\& !currentVideoPlaying) return@LaunchedEffect
+        if (isCurrentVideo && !currentVideoPlaying) return@LaunchedEffect
 
         delay(3500)
 
@@ -433,7 +433,7 @@ fun MediaViewerOverlay(session: MediaSession, onClose: () -> Unit) {
 
         AnimatedVisibility(
 
-            visible = controlsVisible \&\& currentEntry != null,
+            visible = controlsVisible && currentEntry != null,
 
             enter = fadeIn(),
 
@@ -849,7 +849,7 @@ private fun ImagePage(
 
                             val pan = event.calculatePan()
 
-                            if (zoom != 1f || (scale > 1.01f \&\& pan != Offset.Zero)) {
+                            if (zoom != 1f || (scale > 1.01f && pan != Offset.Zero)) {
 
                                 moved = true
 
@@ -885,9 +885,9 @@ private fun ImagePage(
 
                     }
 
-                    if (!moved \&\& !multiTouch) {
+                    if (!moved && !multiTouch) {
 
-                        val isDouble = upTime - lastTap < viewConfiguration.doubleTapTimeoutMillis \&\&
+                        val isDouble = upTime - lastTap < viewConfiguration.doubleTapTimeoutMillis &&
 
                             (down.position - lastPos).getDistance() < viewConfiguration.touchSlop * 4
 
@@ -1067,7 +1067,7 @@ private fun AnimatedImageContent(drawable: Drawable, modifier: Modifier) {
 
         drawable.callback = callback
 
-        if (Build.VERSION.SDK_INT >= 28 \&\& drawable is AnimatedImageDrawable) {
+        if (Build.VERSION.SDK_INT >= 28 && drawable is AnimatedImageDrawable) {
 
             drawable.start()
 
@@ -1075,7 +1075,7 @@ private fun AnimatedImageContent(drawable: Drawable, modifier: Modifier) {
 
         onDispose {
 
-            if (Build.VERSION.SDK_INT >= 28 \&\& drawable is AnimatedImageDrawable) {
+            if (Build.VERSION.SDK_INT >= 28 && drawable is AnimatedImageDrawable) {
 
                 drawable.stop()
 
@@ -1207,7 +1207,7 @@ private fun decodeWithImageDecoder(file: File, maxDim: Int): DecodedImage {
 
         DecodedImage.Animated(drawable)
 
-    } else if (drawable is BitmapDrawable \&\& drawable.bitmap != null) {
+    } else if (drawable is BitmapDrawable && drawable.bitmap != null) {
 
         DecodedImage.Static(drawable.bitmap.asImageBitmap())
 
@@ -1371,7 +1371,7 @@ private fun VideoPage(
 
     fun savePosition(pos: Int) {
 
-        val toSave = if (durationMs > 4000 \&\& pos in 2000..(durationMs - 2000)) pos else 0
+        val toSave = if (durationMs > 4000 && pos in 2000..(durationMs - 2000)) pos else 0
 
         prefs.edit().putInt(posKey, toSave).apply()
 
@@ -1403,7 +1403,7 @@ private fun VideoPage(
 
         onPlayingChanged(isPlaying)
 
-        textureView?.keepScreenOn = isCurrentPage \&\& isPlaying
+        textureView?.keepScreenOn = isCurrentPage && isPlaying
 
     }
 
@@ -1413,13 +1413,13 @@ private fun VideoPage(
 
     LaunchedEffect(isCurrentPage) {
 
-        textureView?.keepScreenOn = isCurrentPage \&\& isPlaying
+        textureView?.keepScreenOn = isCurrentPage && isPlaying
 
         if (!isCurrentPage) {
 
             pauseAndSave()
 
-        } else if (prepared \&\& !isPlaying \&\& error == null \&\& positionMs == 0) {
+        } else if (prepared && !isPlaying && error == null && positionMs == 0) {
 
             runCatching {
 
@@ -1513,7 +1513,7 @@ private fun VideoPage(
 
     val aspectRatio =
 
-        if (videoWidth > 0 \&\& videoHeight > 0) videoWidth.toFloat() / videoHeight.toFloat()
+        if (videoWidth > 0 && videoHeight > 0) videoWidth.toFloat() / videoHeight.toFloat()
 
         else 16f / 9f
 
@@ -1595,7 +1595,7 @@ private fun VideoPage(
 
                                     player.setSurface(s)
 
-                                    if (!prepared \&\& error == null) {
+                                    if (!prepared && error == null) {
 
                                         player.reset()
 
@@ -1605,7 +1605,7 @@ private fun VideoPage(
 
                                         player.setOnVideoSizeChangedListener { _, w, h ->
 
-                                            if (w > 0 \&\& h > 0) {
+                                            if (w > 0 && h > 0) {
 
                                                 videoWidth = w
 
@@ -1743,7 +1743,7 @@ private fun VideoPage(
 
         AnimatedVisibility(
 
-            visible = controlsVisible \&\& isCurrentPage \&\& error == null,
+            visible = controlsVisible && isCurrentPage && error == null,
 
             enter = fadeIn(),
 
@@ -1821,7 +1821,7 @@ private fun VideoPage(
 
                     valueRange = 0f..maxMs.toFloat(),
 
-                    enabled = prepared \&\& durationMs > 0,
+                    enabled = prepared && durationMs > 0,
 
                     colors = SliderDefaults.colors(
 
@@ -1861,7 +1861,7 @@ private fun VideoPage(
 
                                 runCatching {
 
-                                    if (positionMs >= durationMs - 200 \&\& durationMs > 0) {
+                                    if (positionMs >= durationMs - 200 && durationMs > 0) {
 
                                         player.seekTo(0)
 
