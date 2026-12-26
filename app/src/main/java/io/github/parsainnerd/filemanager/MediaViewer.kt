@@ -30,7 +30,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import android.util.LruCache
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -244,7 +251,7 @@ private fun ImageViewerScreen(
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = !zoomed,
+            beyondViewportPageCount = 1,
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             val entry = items[page]
@@ -345,6 +352,12 @@ private fun ImageViewerScreen(
     }
 }
 
+private val imageViewerCache = object : LruCache<String, Bitmap>(
+    (Runtime.getRuntime().maxMemory() / 6).coerceAtMost(96L * 1024 * 1024).toInt(),
+) {
+    override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+}
+
 @Composable
 private fun ZoomableImagePage(
     entry: FileEntry,
@@ -353,15 +366,22 @@ private fun ZoomableImagePage(
 ) {
     var scale by remember(entry.path) { mutableFloatStateOf(1f) }
     var offset by remember(entry.path) { mutableStateOf(Offset.Zero) }
+    var containerSize by remember(entry.path) { mutableStateOf(IntSize.Zero) }
     LaunchedEffect(scale) { onZoomChanged(scale > 1.05f) }
 
-    val loaded by produceState<LoadedImage?>(null, entry.path) {
-        value = withContext(Dispatchers.IO) { loadImage(entry.path) }
+    val loaded by produceState<LoadedImage?>(
+        initialValue = imageViewerCache.get(entry.path)?.let { LoadedImage.Static(it) },
+        key1 = entry.path,
+    ) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) { loadImage(entry.path) }
+        }
     }
 
     Box(
         Modifier
             .fillMaxSize()
+            .onSizeChanged { containerSize = it }
             .pointerInput(entry.path) {
                 detectTapGestures(
                     onTap = { onTap() },
@@ -376,10 +396,45 @@ private fun ZoomableImagePage(
                 )
             }
             .pointerInput(entry.path) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val nextScale = (scale * zoom).coerceIn(1f, 5f)
-                    scale = nextScale
-                    offset = if (nextScale > 1.05f) offset + pan else Offset.Zero
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount >= 2) {
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+                            val nextScale = (scale * zoomChange).coerceIn(1f, 5f)
+                            scale = nextScale
+                            if (nextScale > 1.05f) {
+                                val maxX = (containerSize.width * (nextScale - 1f)) / 2f
+                                val maxY = (containerSize.height * (nextScale - 1f)) / 2f
+                                offset = Offset(
+                                    (offset.x + panChange.x).coerceIn(-maxX, maxX),
+                                    (offset.y + panChange.y).coerceIn(-maxY, maxY),
+                                )
+                            } else {
+                                offset = Offset.Zero
+                            }
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        } else if (pressedCount == 1 && scale > 1.05f) {
+                            val panChange = event.calculatePan()
+                            val maxX = (containerSize.width * (scale - 1f)) / 2f
+                            val maxY = (containerSize.height * (scale - 1f)) / 2f
+                            val nextX = (offset.x + panChange.x).coerceIn(-maxX, maxX)
+                            val nextY = (offset.y + panChange.y).coerceIn(-maxY, maxY)
+                            val movedX = nextX != offset.x
+                            val movedY = nextY != offset.y
+                            offset = Offset(nextX, nextY)
+                            // Only consume when we actually panned; at the left/right edge
+                            // let HorizontalPager take over to swipe to the neighbor image.
+                            if (movedX || movedY) {
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        }
+                        // When scale <= 1.05f and only 1 finger is down, do NOT consume
+                        // so HorizontalPager smoothly swipes to prev/next image.
+                    } while (event.changes.any { it.pressed })
                 }
             },
         contentAlignment = Alignment.Center,
@@ -448,7 +503,9 @@ private fun loadImage(path: String): LoadedImage {
         }
     }
     val bitmap = decodeScaledBitmap(path, maxDim = 2048) ?: return LoadedImage.Failed
-    return LoadedImage.Static(applyExifOrientation(path, bitmap))
+    val rotated = applyExifOrientation(path, bitmap)
+    imageViewerCache.put(path, rotated)
+    return LoadedImage.Static(rotated)
 }
 
 private fun decodeScaledBitmap(path: String, maxDim: Int): Bitmap? = runCatching {

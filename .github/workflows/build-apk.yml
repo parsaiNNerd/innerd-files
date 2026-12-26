@@ -170,10 +170,13 @@ jobs:
           } > "$notes"
           set -e
 
+          release_apk="$RUNNER_TEMP/Files.apk"
+          cp "${apks[0]}" "$release_apk"
+
           title="$tag ($day)"
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release edit "$tag" --title "$title" --notes-file "$notes"
-            gh release upload "$tag" "${apks[@]}" --clobber
+            gh release upload "$tag" "$release_apk" --clobber
           else
-            gh release create "$tag" "${apks[@]}" --title "$title" --target "$GITHUB_SHA" --notes-file "$notes"
+            gh release create "$tag" "$release_apk" --title "$title" --target "$GITHUB_SHA" --notes-file "$notes"
           fi

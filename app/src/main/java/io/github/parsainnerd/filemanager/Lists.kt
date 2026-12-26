@@ -144,6 +144,7 @@ private fun isZip(entry: FileEntry) =
 private fun ZipDialog(entry: FileEntry, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val choices: List<Pair<String, () -> Unit>> = listOf(
+        stringResource(R.string.archive_browse) to { openFile(context, entry.path) },
         stringResource(R.string.action_extract_here) to { FileOps.extract(entry, toFolder = false) },
         stringResource(R.string.action_extract_to_folder) to { FileOps.extract(entry, toFolder = true) },
         stringResource(R.string.action_open_with) to { openFile(context, entry.path, chooser = true) },

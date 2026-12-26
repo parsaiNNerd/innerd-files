@@ -68,6 +68,18 @@ fn normalize_presentation_form(c: char) -> char {
     }
 }
 
+/// True for Arabic/Persian script characters (including presentation forms).
+fn is_rtl_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0600}'..='\u{06FF}'
+            | '\u{0750}'..='\u{077F}'
+            | '\u{08A0}'..='\u{08FF}'
+            | '\u{FB50}'..='\u{FDFF}'
+            | '\u{FE70}'..='\u{FEFF}'
+    )
+}
+
 /// Normalizes a character for case- and script-variant-insensitive search
 /// (Persian/Arabic `ی`/`ي`/`ى` -> `ی`, `ک`/`ك` -> `ک`).
 fn normalize_search_char(c: char) -> char {
@@ -115,22 +127,49 @@ fn fold(chars: impl Iterator<Item = char>) -> Vec<(char, usize)> {
     out
 }
 
-/// First and last character index of every match, without overlaps.
-pub(crate) fn find(chars: &[Char], query: &str) -> Vec<(usize, usize)> {
-    let text = fold(chars.iter().map(|c| c.value));
-    let wanted: Vec<char> = fold(query.trim().chars()).into_iter().map(|c| c.0).collect();
-    let mut found = Vec::new();
+fn find_pattern(text: &[(char, usize)], wanted: &[char], out: &mut Vec<(usize, usize)>) {
     if wanted.is_empty() {
-        return found;
+        return;
     }
     let mut at = 0;
     while at + wanted.len() <= text.len() {
         if wanted.iter().enumerate().all(|(k, c)| text[at + k].0 == *c) {
-            found.push((text[at].1, text[at + wanted.len() - 1].1));
+            out.push((text[at].1, text[at + wanted.len() - 1].1));
             at += wanted.len();
         } else {
             at += 1;
         }
+    }
+}
+
+/// First and last character index of every match, without duplicates or overlaps.
+/// For Persian/Arabic queries, matches both logical order and reversed
+/// (visual-order) text stored by some PDF generators.
+pub(crate) fn find(chars: &[Char], query: &str) -> Vec<(usize, usize)> {
+    let text = fold(chars.iter().map(|c| c.value));
+    let wanted: Vec<char> = fold(query.trim().chars()).into_iter().map(|c| c.0).collect();
+    let mut raw = Vec::new();
+    if wanted.is_empty() {
+        return raw;
+    }
+    find_pattern(&text, &wanted, &mut raw);
+    if wanted.iter().any(|c| is_rtl_char(*c)) {
+        let reversed: Vec<char> = wanted.iter().rev().copied().collect();
+        if reversed != wanted {
+            find_pattern(&text, &reversed, &mut raw);
+        }
+    }
+    raw.sort_unstable();
+    raw.dedup();
+    // Remove overlapping ranges so highlights and counts never double-count.
+    let mut found: Vec<(usize, usize)> = Vec::with_capacity(raw.len());
+    for (start, end) in raw {
+        if let Some(last) = found.last() {
+            if start <= last.1 {
+                continue;
+            }
+        }
+        found.push((start, end));
     }
     found
 }
@@ -190,15 +229,65 @@ pub(crate) fn word(chars: &[Char], index: usize) -> (usize, usize) {
     (a, b)
 }
 
-/// Returns selected text in logical Unicode order, normalizing any shaped
-/// Arabic/Persian presentation-form glyphs stored in the PDF.
-pub(crate) fn text(chars: &[Char]) -> String {
-    chars
+/// True if a line slice containing RTL characters is stored left-to-right
+/// visually (i.e. reversed relative to logical Persian/Arabic reading order).
+fn is_visually_reversed_rtl(line: &[&Char]) -> bool {
+    let rtl_areas: Vec<&PdfBox> = line
         .iter()
-        .map(|c| c.value)
-        .filter(|c| !matches!(c, '\r' | '\0'))
-        .map(normalize_presentation_form)
-        .collect()
+        .filter(|c| is_rtl_char(normalize_presentation_form(c.value)))
+        .filter_map(|c| c.area.as_ref())
+        .collect();
+    if rtl_areas.len() < 2 {
+        return false;
+    }
+    let mut ltr_steps = 0usize;
+    let mut rtl_steps = 0usize;
+    for pair in rtl_areas.windows(2) {
+        let dx = pair[1].left - pair[0].left;
+        if dx > 0.001 {
+            ltr_steps += 1;
+        } else if dx < -0.001 {
+            rtl_steps += 1;
+        }
+    }
+    ltr_steps > rtl_steps
+}
+
+/// Returns selected text in logical Unicode order, normalizing any shaped
+/// Arabic/Persian presentation-form glyphs and reversing lines that are
+/// demonstrably stored in visual (left-to-right) order.
+pub(crate) fn text(chars: &[Char]) -> String {
+    let mut out_lines: Vec<String> = Vec::new();
+    let mut current: Vec<&Char> = Vec::new();
+    for c in chars {
+        if c.value == '\r' || c.value == '\0' {
+            continue;
+        }
+        if c.value == '\n' {
+            let mut s: Vec<char> = current
+                .iter()
+                .map(|ch| normalize_presentation_form(ch.value))
+                .collect();
+            if is_visually_reversed_rtl(&current) {
+                s.reverse();
+            }
+            out_lines.push(s.into_iter().collect());
+            current.clear();
+        } else {
+            current.push(c);
+        }
+    }
+    if !current.is_empty() {
+        let mut s: Vec<char> = current
+            .iter()
+            .map(|ch| normalize_presentation_form(ch.value))
+            .collect();
+        if is_visually_reversed_rtl(&current) {
+            s.reverse();
+        }
+        out_lines.push(s.into_iter().collect());
+    }
+    out_lines.join("\n")
 }
 
 pub(crate) fn utf16le(bytes: &[u8]) -> String {
@@ -243,7 +332,7 @@ pub(crate) fn walk_outline<T: Copy>(
 mod tests {
     use super::*;
 
-    /// Characters 0.01 wide; a new line starts after '\n'.
+    /// Characters 0.01 wide left-to-right; a new line starts after '\n'.
     fn page(text: &str) -> Vec<Char> {
         let (mut x, mut y) = (0.0, 0.0);
         text.chars()
@@ -288,6 +377,29 @@ mod tests {
     }
 
     #[test]
+    fn search_matches_visual_reversed_persian_both_ways() {
+        let visual = page("دحاو");
+        assert_eq!(find(&visual, "واحد"), vec![(0, 3)]);
+
+        let logical = page("واحد");
+        assert_eq!(find(&logical, "دحاو"), vec![(0, 3)]);
+        assert_eq!(find(&logical, "واحد"), vec![(0, 3)]);
+    }
+
+    #[test]
+    fn search_does_not_duplicate_palindrome_matches() {
+        let chars = page("نان");
+        assert_eq!(find(&chars, "نان"), vec![(0, 2)]);
+    }
+
+    #[test]
+    fn copy_reverses_visually_ordered_rtl_line_to_logical() {
+        // Stored as د ح ا و left-to-right (increasing x), should copy as واحد.
+        let visual = page("دحاو");
+        assert_eq!(text(&visual), "واحد");
+    }
+
+    #[test]
     fn a_match_over_two_lines_has_two_boxes() {
         assert_eq!(line_boxes(&page("ab\ncd")).len(), 2);
         assert_eq!(line_boxes(&page("abcd")).len(), 1);
@@ -321,8 +433,25 @@ mod tests {
 
     #[test]
     fn presentation_forms_normalize_for_copy_and_outline() {
-        // Isolated/final/initial forms for کتاب
-        let chars = page("\u{FED9}\u{FE98}\u{FE8E}\u{FE8F}");
+        // Isolated/final/initial forms for کتاب stored right-to-left (decreasing x).
+        let chars = vec![
+            Char {
+                value: '\u{FED9}',
+                area: Some(PdfBox { left: 0.50, top: 0.10, right: 0.52, bottom: 0.12 }),
+            },
+            Char {
+                value: '\u{FE98}',
+                area: Some(PdfBox { left: 0.48, top: 0.10, right: 0.50, bottom: 0.12 }),
+            },
+            Char {
+                value: '\u{FE8E}',
+                area: Some(PdfBox { left: 0.46, top: 0.10, right: 0.48, bottom: 0.12 }),
+            },
+            Char {
+                value: '\u{FE8F}',
+                area: Some(PdfBox { left: 0.44, top: 0.10, right: 0.46, bottom: 0.12 }),
+            },
+        ];
         assert_eq!(text(&chars), "کتاب");
     }
 

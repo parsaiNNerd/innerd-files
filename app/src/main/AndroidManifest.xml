@@ -106,6 +106,28 @@
                 <data android:mimeType="text/*" />
             </intent-filter>
         </activity>
+        <!-- Built-in archive browser/extractor. -->
+        <activity
+            android:name=".ArchiveViewerActivity"
+            android:label="Files"
+            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-tar" />
+                <data android:mimeType="application/gzip" />
+                <data android:mimeType="application/x-gzip" />
+                <data android:mimeType="application/x-xz" />
+                <data android:mimeType="application/x-7z-compressed" />
+                <data android:mimeType="application/x-rar-compressed" />
+                <data android:mimeType="application/vnd.rar" />
+            </intent-filter>
+        </activity>
         <service
             android:name=".OperationService"
             android:exported="false"

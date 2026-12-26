@@ -261,5 +261,12 @@
     <string name="text_cannot_open">امکان خواندن این فایل متنی نیست</string>
     <string name="text_font_smaller">کوچک کردن قلم</string>
     <string name="text_font_larger">بزرگ کردن قلم</string>
+
+    <!-- Archive browser -->
+    <string name="archive_browse">مرور محتویات</string>
+    <string name="archive_extract_one">استخراج</string>
+    <string name="archive_extracted">استخراج شد</string>
+    <string name="archive_cannot_open">امکان باز کردن این بایگانی نیست</string>
 </resources>
+
 

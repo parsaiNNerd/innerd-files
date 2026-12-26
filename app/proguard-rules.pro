@@ -17,6 +17,7 @@
 -keep class io.github.parsainnerd.filemanager.MediaViewerActivity { *; }
 -keep class io.github.parsainnerd.filemanager.TextViewerActivity { *; }
 -keep class io.github.parsainnerd.filemanager.MediaService { *; }
+-keep class io.github.parsainnerd.filemanager.ArchiveViewerActivity { *; }
 
 # Annotations such as @Structure.FieldOrder and generic types are read at run time.
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

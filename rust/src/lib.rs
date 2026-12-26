@@ -21,7 +21,11 @@ mod pdf;
 mod pdf_text;
 mod progress;
 mod walk;
-pub use archive::{compress_items, compress_items_job, extract_zip, extract_zip_job};
+pub use archive::{
+    compress_archive_job, compress_items, compress_items_job, extract_archive_entry,
+    extract_archive_job, extract_zip, extract_zip_job, list_archive, ArchiveEntry,
+    ArchiveFormat,
+};
 pub use progress::{CancelToken, Progress, ProgressListener};
 use progress::Tracker;
 
@@ -57,6 +61,12 @@ pub enum FileError {
     BadZip(String),
     #[error("This zip file is unsafe: it contains paths that lead outside the folder")]
     UnsafeZip,
+    #[error("This archive needs a password")]
+    PasswordRequired,
+    #[error("Wrong password")]
+    WrongPassword,
+    #[error("Unsupported archive format ({0})")]
+    UnsupportedArchive(String),
     #[error("Cancelled")]
     Cancelled,
     #[error("File error: {0}")]

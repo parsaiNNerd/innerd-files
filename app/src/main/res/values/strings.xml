@@ -261,5 +261,12 @@ Deleted %2$s, %3$s</string>
     <string name="text_cannot_open">Cannot read this text file</string>
     <string name="text_font_smaller">Decrease font size</string>
     <string name="text_font_larger">Increase font size</string>
+
+    <!-- Archive browser -->
+    <string name="archive_browse">Browse inside</string>
+    <string name="archive_extract_one">Extract</string>
+    <string name="archive_extracted">Extracted</string>
+    <string name="archive_cannot_open">Cannot open this archive</string>
 </resources>
+
 

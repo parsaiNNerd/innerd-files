@@ -37,6 +37,13 @@ internal fun isImageFile(name: String): Boolean =
 internal fun isVideoFile(name: String): Boolean =
     name.substringAfterLast('.', "").lowercase() in videoExtensions
 
+internal fun isArchiveFile(name: String): Boolean {
+    val lower = name.lowercase()
+    return lower.endsWith(".zip") || lower.endsWith(".tar") || lower.endsWith(".tar.gz") ||
+        lower.endsWith(".tgz") || lower.endsWith(".tar.xz") || lower.endsWith(".txz") ||
+        lower.endsWith(".7z") || lower.endsWith(".rar")
+}
+
 internal fun isAudioFile(name: String): Boolean =
     name.substringAfterLast('.', "").lowercase() in audioExtensions
 
@@ -187,6 +194,14 @@ fun openFile(
                     Intent(context, MediaViewerActivity::class.java)
                         .putExtra(MediaViewerActivity.EXTRA_PATH, path)
                         .putExtra(MediaViewerActivity.EXTRA_KIND, MediaKind.AUDIO.name)
+                        .addFlags(flags),
+                )
+                return
+            }
+            isArchiveFile(file.name) -> {
+                context.startActivity(
+                    Intent(context, ArchiveViewerActivity::class.java)
+                        .putExtra(ArchiveViewerActivity.EXTRA_PATH, path)
                         .addFlags(flags),
                 )
                 return
