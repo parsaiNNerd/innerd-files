@@ -193,9 +193,16 @@ fun FileActionDialogs(actions: FileActions) {
     }
     actions.deleting?.let { items ->
         val label = items.singleOrNull()?.name ?: stringResource(R.string.items_count, items.size)
+        val warning = if (items.any { isOnRemovableStorage(it.path) }) {
+            stringResource(R.string.dialog_move_to_trash, label) + "\n\n" +
+                stringResource(R.string.removable_trash_warning)
+        } else {
+            stringResource(R.string.dialog_move_to_trash, label)
+        }
         ConfirmDialog(
-            stringResource(R.string.dialog_move_to_trash, label),
+            warning,
             stringResource(R.string.dialog_move_to_trash_action),
+            destructive = true,
             onDismiss = { actions.deleting = null },
         ) { FileOps.trash(items) }
     }
@@ -273,6 +280,9 @@ fun FileItems(
                                 )
                             }
                         }
+                        val date = formatDate(entry.modifiedUnixSeconds, context)
+                        val meta = if (entry.isDir) date
+                        else Formatter.formatShortFileSize(context, entry.sizeBytes.toLong())
                         Text(
                             entry.name,
                             minLines = 2,
@@ -282,6 +292,13 @@ fun FileItems(
                             style = MaterialTheme.typography.bodySmall.copy(
                                 textDirection = TextDirection.Content,
                             ),
+                        )
+                        Text(
+                            meta,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
                         )
                     }
                 }
@@ -322,6 +339,8 @@ class BarAction(
     val label: String,
     val icon: Int,
     val enabled: Boolean = true,
+    /** Highlights destructive actions (such as Delete / Delete forever) in red. */
+    val destructive: Boolean = false,
     /** A menu that opens from this button. */
     val menu: (@Composable () -> Unit)? = null,
     val onClick: () -> Unit,
@@ -364,8 +383,8 @@ fun ActionBar(actions: List<BarAction>) {
 
 @Composable
 private fun BarButton(action: BarAction) {
-    val color = MaterialTheme.colorScheme.onSurface
-    val tint = if (action.enabled) color else color.copy(alpha = 0.38f)
+    val baseColor = if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    val tint = if (action.enabled) baseColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     Column(
         Modifier
             .fillMaxWidth()
@@ -444,7 +463,11 @@ fun FileActionBar(entries: List<FileEntry>, actions: FileActions) {
             BarAction(stringResource(R.string.action_move), R.drawable.ic_action_move) {
                 FileOps.hold(chosen, cut = true)
             },
-            BarAction(stringResource(R.string.action_delete), R.drawable.ic_action_delete) {
+            BarAction(
+                stringResource(R.string.action_delete),
+                R.drawable.ic_action_delete,
+                destructive = true,
+            ) {
                 actions.deleting = chosen
             },
             BarAction(

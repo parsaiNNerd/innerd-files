@@ -25,7 +25,7 @@ private const val PROJECT = "github.com/parsaiNNerd/innerd-files"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(hasAccess: Boolean = true, onRequestAccess: () -> Unit = {}, onBack: () -> Unit) {
     val context = LocalContext.current
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -52,6 +52,26 @@ fun SettingsScreen(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = padding.calculateBottomPadding()),
         ) {
+            Section(stringResource(R.string.settings_section_permissions))
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_all_files_access)) },
+                supportingContent = {
+                    Text(
+                        stringResource(
+                            if (hasAccess) R.string.settings_granted else R.string.settings_not_granted,
+                        ),
+                    )
+                },
+                trailingContent = {
+                    if (!hasAccess) {
+                        TextButton(onClick = onRequestAccess) {
+                            Text(stringResource(R.string.action_allow_access))
+                        }
+                    }
+                },
+            )
+
+            HorizontalDivider()
             Section(stringResource(R.string.settings_section_language))
             AppLanguage.values().forEach { lang ->
                 Choice(stringResource(lang.labelRes), lang == Prefs.language) {

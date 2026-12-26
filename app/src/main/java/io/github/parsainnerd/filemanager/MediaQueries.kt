@@ -88,6 +88,7 @@ fun queryMedia(
         while (found.size < limit && it.moveToNext()) {
             val path = it.getString(0) ?: continue
             if (path.contains("/.")) continue
+            if (found.containsKey(path)) continue
             if (inOrder) {
                 indexed.add(
                     FileEntry(

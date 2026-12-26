@@ -39,7 +39,14 @@ private val categories = listOf(
 private data class Storage(val used: Long, val total: Long)
 
 @Composable
-fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
+fun HomeScreen(
+    refresh: Int,
+    hasAccess: Boolean = true,
+    onRequestAccess: () -> Unit = {},
+    onSearch: () -> Unit,
+    onOpen: (Screen) -> Unit,
+    onOpenPath: (String) -> Unit = {},
+) {
     val storage by produceState<Storage?>(null, refresh, FileOps.revision) {
         value = withContext(Dispatchers.IO) {
             runCatching {
@@ -49,6 +56,11 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
         }
     }
     val context = LocalContext.current
+    var mountTick by remember { mutableIntStateOf(0) }
+    ObserveStorageChanges { mountTick++ }
+    val removables by produceState(emptyList<RemovableVolume>(), refresh, mountTick, FileOps.revision) {
+        value = withContext(Dispatchers.IO) { runCatching { listRemovableVolumes(context) }.getOrDefault(emptyList()) }
+    }
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
             .getOrNull()
@@ -87,6 +99,21 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                 }
                 Spacer(Modifier.height(16.dp))
 
+                if (!hasAccess) {
+                    Surface(
+                        onClick = onRequestAccess,
+                        shape = shape,
+                        color = colors.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.permission_limited_banner),
+                            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSecondaryContainer,
+                        )
+                    }
+                }
                 Heading(stringResource(R.string.home_categories))
                 categories.chunked(3).forEach { row ->
                     Row(
@@ -152,6 +179,45 @@ fun HomeScreen(refresh: Int, onSearch: () -> Unit, onOpen: (Screen) -> Unit) {
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
+                    }
+                }
+
+                removables.forEach { vol ->
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(cardColor)
+                            .clickable { onOpenPath(vol.path) }
+                            .padding(16.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painterResource(R.drawable.ic_folder),
+                                contentDescription = null,
+                                tint = colors.primary,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                if (vol.readOnly) "${vol.label} (${stringResource(R.string.removable_read_only)})" else vol.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                        if (vol.totalBytes > 0L) {
+                            Spacer(Modifier.height(12.dp))
+                            StorageBar(Storage(vol.usedBytes, vol.totalBytes))
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(
+                                    R.string.storage_used_of,
+                                    gigabytes(vol.usedBytes),
+                                    gigabytes(vol.totalBytes),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
 

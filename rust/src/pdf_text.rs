@@ -152,8 +152,10 @@ pub(crate) fn find(chars: &[Char], query: &str) -> Vec<(usize, usize)> {
     if wanted.is_empty() {
         return raw;
     }
+    // Try logical order first; only fall back to reversed (visual-order) RTL
+    // when zero logical matches are found on this page.
     find_pattern(&text, &wanted, &mut raw);
-    if wanted.iter().any(|c| is_rtl_char(*c)) {
+    if raw.is_empty() && wanted.iter().any(|c| is_rtl_char(*c)) {
         let reversed: Vec<char> = wanted.iter().rev().copied().collect();
         if reversed != wanted {
             find_pattern(&text, &reversed, &mut raw);
@@ -377,12 +379,17 @@ mod tests {
     }
 
     #[test]
-    fn search_matches_visual_reversed_persian_both_ways() {
+    fn search_prefers_logical_and_falls_back_to_reversed_only_if_zero() {
+        // Only visual (reversed) exists -> fallback matches it.
         let visual = page("دحاو");
         assert_eq!(find(&visual, "واحد"), vec![(0, 3)]);
 
+        // Both logical and reversed exist -> ONLY logical matches are returned.
+        let both = page("واحد دحاو");
+        assert_eq!(find(&both, "واحد"), vec![(0, 3)]);
+
+        // Only logical exists -> matches logical.
         let logical = page("واحد");
-        assert_eq!(find(&logical, "دحاو"), vec![(0, 3)]);
         assert_eq!(find(&logical, "واحد"), vec![(0, 3)]);
     }
 

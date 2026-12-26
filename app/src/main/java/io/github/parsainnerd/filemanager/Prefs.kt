@@ -73,8 +73,16 @@ object Prefs {
     var sort by mutableStateOf<SortOrder?>(null)
         private set
 
-    /** Names of the categories shown as a grid. */
+    /** Names of the categories/folders shown as a grid. */
     var grids by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** Global default view mode (true = grid, false = list). */
+    var globalGrid by mutableStateOf(false)
+        private set
+
+    /** Whether the user tapped "Not now" on the first-run welcome page. */
+    var welcomeDismissed by mutableStateOf(false)
         private set
 
     /** Whether folder lists and search show names starting with ".". */
@@ -94,6 +102,8 @@ object Prefs {
         theme = ThemeMode.values().firstOrNull { it.name == saved.getString("theme", null) }
             ?: ThemeMode.SYSTEM
         grids = saved.getStringSet("grids", null)?.toSet() ?: emptySet()
+        globalGrid = saved.getBoolean("globalGrid", false)
+        welcomeDismissed = saved.getBoolean("welcomeDismissed", false)
         showHidden = saved.getBoolean("showHidden", false)
         trashDays = saved.getInt("trashDays", 0)
         val key = SortKey.values().firstOrNull { it.name == saved.getString("sortKey", null) }
@@ -145,8 +155,20 @@ object Prefs {
         store?.edit()?.putBoolean("showHidden", showHidden)?.apply()
     }
 
+    fun isGrid(name: String): Boolean = name in grids
+
     fun toggleGrid(name: String) {
-        grids = if (name in grids) grids - name else grids + name
-        store?.edit()?.putStringSet("grids", grids)?.apply()
+        val next = if (name in grids) grids - name else grids + name
+        grids = next
+        globalGrid = name in next
+        store?.edit()
+            ?.putStringSet("grids", next)
+            ?.putBoolean("globalGrid", globalGrid)
+            ?.apply()
+    }
+
+    fun dismissWelcome() {
+        welcomeDismissed = true
+        store?.edit()?.putBoolean("welcomeDismissed", true)?.apply()
     }
 }

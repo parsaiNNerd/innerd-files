@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -98,7 +99,13 @@ fun RenameDialog(entry: FileEntry, onDismiss: () -> Unit, onRename: (String) -> 
 }
 
 @Composable
-fun ConfirmDialog(message: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun ConfirmDialog(
+    message: String,
+    action: String,
+    destructive: Boolean = false,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         text = { Text(message) },
@@ -108,7 +115,12 @@ fun ConfirmDialog(message: String, action: String, onDismiss: () -> Unit, onConf
                     onDismiss()
                     onConfirm()
                 },
-            ) { Text(action) }
+            ) {
+                Text(
+                    action,
+                    color = if (destructive) MaterialTheme.colorScheme.error else Color.Unspecified,
+                )
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
@@ -171,7 +183,7 @@ fun OperationDialogs() {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(
                         onClick = { FileOps.paste(destination, ConflictPolicy.OVERWRITE) },
-                    ) { Text(stringResource(R.string.dialog_overwrite_all)) }
+                    ) { Text(stringResource(R.string.dialog_overwrite_all), color = MaterialTheme.colorScheme.error) }
                     TextButton(
                         onClick = { FileOps.paste(destination, ConflictPolicy.KEEP_BOTH) },
                     ) { Text(stringResource(R.string.dialog_keep_both)) }

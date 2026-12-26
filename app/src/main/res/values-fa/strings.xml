@@ -267,6 +267,30 @@
     <string name="archive_extract_one">استخراج</string>
     <string name="archive_extracted">استخراج شد</string>
     <string name="archive_cannot_open">امکان باز کردن این بایگانی نیست</string>
+
+    <!-- First-run permission page -->
+    <string name="welcome_title">به Files خوش آمدید</string>
+    <string name="welcome_body">برنامه برای مرور، کپی، انتقال، حذف و جستجوی فایل‌ها به دسترسی کامل نیاز دارد. همه فایل‌ها روی دستگاه شما باقی می‌مانند و هیچ چیز آپلود نمی‌شود.</string>
+    <string name="welcome_limited_note">بدون این دسترسی، مرور حافظه داخلی محدود خواهد بود. هر زمان می‌توانید آن را از تنظیمات فعال کنید.</string>
+    <string name="welcome_not_now">فعلاً نه</string>
+    <string name="welcome_retry">تلاش دوباره</string>
+    <string name="permission_limited_banner">حالت محدود — برای فعال‌سازی دسترسی بزنید</string>
+    <string name="settings_section_permissions">مجوزها</string>
+    <string name="settings_all_files_access">دسترسی به همه فایل‌ها</string>
+    <string name="settings_granted">فعال</string>
+    <string name="settings_not_granted">غیرفعال</string>
+    <string name="notification_explain_title">نمایش اعلان پیشرفت؟</string>
+    <string name="notification_explain_body">اجازه اعلان را بدهید تا کپی، انتقال و استخراج‌های طولانی در پس‌زمینه پیشرفت و دکمه لغو را نشان دهند.</string>
+
+    <!-- Removable storage (SD card / USB OTG) -->
+    <string name="removable_sd_card">کارت حافظه</string>
+    <string name="removable_usb_drive">حافظه USB</string>
+    <string name="removable_read_only">فقط خواندنی</string>
+    <string name="removable_removed">دستگاه حافظه جدا شد</string>
+    <string name="removable_trash_warning">این مورد روی حافظه خارجی است. انتقال به سطل زباله داخلی ابتدا آن را کپی می‌کند و برای فایل‌های بزرگ ممکن است زمان‌بر باشد.</string>
+    <string name="error_fat32_limit">امکان نوشتن فایل بزرگ‌تر از 4 گیگابایت روی درایو FAT32 نیست.</string>
+    <string name="error_read_only_storage">این حافظه فقط خواندنی است.</string>
 </resources>
+
 
 

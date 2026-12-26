@@ -267,6 +267,30 @@ Deleted %2$s, %3$s</string>
     <string name="archive_extract_one">Extract</string>
     <string name="archive_extracted">Extracted</string>
     <string name="archive_cannot_open">Cannot open this archive</string>
+
+    <!-- First-run permission page -->
+    <string name="welcome_title">Welcome to Files</string>
+    <string name="welcome_body">Files needs all-files access to browse, copy, move, delete, and search your files. Everything stays on your device — nothing is ever uploaded.</string>
+    <string name="welcome_limited_note">Without access, browsing internal storage is limited. You can grant it anytime in Settings.</string>
+    <string name="welcome_not_now">Not now</string>
+    <string name="welcome_retry">Retry</string>
+    <string name="permission_limited_banner">Limited mode — tap to allow file access</string>
+    <string name="settings_section_permissions">Permissions</string>
+    <string name="settings_all_files_access">All-files access</string>
+    <string name="settings_granted">Granted</string>
+    <string name="settings_not_granted">Not granted</string>
+    <string name="notification_explain_title">Show progress notifications?</string>
+    <string name="notification_explain_body">Allow notifications so long copies, moves, and extractions can show progress and a Cancel button while running in the background.</string>
+
+    <!-- Removable storage (SD card / USB OTG) -->
+    <string name="removable_sd_card">SD card</string>
+    <string name="removable_usb_drive">USB drive</string>
+    <string name="removable_read_only">Read-only</string>
+    <string name="removable_removed">Storage device was removed</string>
+    <string name="removable_trash_warning">This item is on removable storage. Moving it to internal trash will copy it first, which may be slow for large files.</string>
+    <string name="error_fat32_limit">Cannot write a file larger than 4 GB on a FAT32 drive.</string>
+    <string name="error_read_only_storage">This storage device is read-only.</string>
 </resources>
+
 
 

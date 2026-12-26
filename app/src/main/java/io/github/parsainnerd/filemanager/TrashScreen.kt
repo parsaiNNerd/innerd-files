@@ -5,6 +5,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,6 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.parsainnerd.filemanager.core.TrashEntry
 import io.github.parsainnerd.filemanager.core.listTrashSorted
@@ -32,6 +38,7 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
     val chosen = entries.filter { selection?.contains(it.id) == true }.map { it.id }
     var deleting by remember { mutableStateOf<List<String>?>(null) }
     var emptying by remember { mutableStateOf(false) }
+    val grid = Prefs.isGrid("TRASH")
     val restoreLabel = stringResource(R.string.action_restore)
     val deleteForeverLabel = stringResource(R.string.action_delete_forever)
     BackHandler(enabled = selection != null) { FileOps.selection = null }
@@ -49,6 +56,10 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                     title = { Text(stringResource(R.string.category_trash)) },
                     navigationIcon = { BackButton(onBack) },
                     actions = {
+                        ToolbarButton(
+                            if (grid) R.drawable.ic_list else R.drawable.ic_grid,
+                            stringResource(if (grid) R.string.action_show_as_list else R.string.action_show_as_grid),
+                        ) { Prefs.toggleGrid("TRASH") }
                         SortButton(sort)
                         TextButton(
                             onClick = { emptying = true },
@@ -66,7 +77,7 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
                             BarAction(restoreLabel, R.drawable.ic_action_restore) {
                                 FileOps.restore(chosen)
                             },
-                            BarAction(deleteForeverLabel, R.drawable.ic_action_delete) {
+                            BarAction(deleteForeverLabel, R.drawable.ic_action_delete, destructive = true) {
                                 deleting = chosen
                             },
                         ),
@@ -129,6 +140,7 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
         ConfirmDialog(
             stringResource(R.string.trash_delete_confirm, name),
             deleteForeverLabel,
+            destructive = true,
             onDismiss = { deleting = null },
         ) { FileOps.deleteForever(ids) }
     }
@@ -136,6 +148,7 @@ fun TrashScreen(refresh: Int, onBack: () -> Unit) {
         ConfirmDialog(
             stringResource(R.string.trash_empty_confirm),
             stringResource(R.string.action_empty_trash),
+            destructive = true,
             onDismiss = { emptying = false },
         ) { FileOps.emptyAll() }
     }

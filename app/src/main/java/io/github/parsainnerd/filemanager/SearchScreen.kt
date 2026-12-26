@@ -135,6 +135,7 @@ fun SearchScreen(
     val searching = query.isNotBlank() && (answer?.request != request || answer?.done != true)
     val actions = remember { FileActions() }
     val gridState = remember { LazyGridState() }
+    val grid = Prefs.isGrid("SEARCH")
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
     BackHandler(enabled = FileOps.selection != null) { FileOps.selection = null }
@@ -167,7 +168,13 @@ fun SearchScreen(
                         )
                     },
                     navigationIcon = { BackButton(onBack) },
-                    actions = { SortButton(sort, hiddenToggle = true) },
+                    actions = {
+                        ToolbarButton(
+                            if (grid) R.drawable.ic_list else R.drawable.ic_grid,
+                            stringResource(if (grid) R.string.action_show_as_list else R.string.action_show_as_grid),
+                        ) { Prefs.toggleGrid("SEARCH") }
+                        SortButton(sort, hiddenToggle = true)
+                    },
                 )
             }
         },
@@ -215,7 +222,7 @@ fun SearchScreen(
                     error != null -> Text(error, Modifier.padding(32.dp))
                     entries.isNotEmpty() -> FileItems(
                         entries = entries,
-                        grid = false,
+                        grid = grid,
                         listState = listState,
                         gridState = gridState,
                         showFolder = true,

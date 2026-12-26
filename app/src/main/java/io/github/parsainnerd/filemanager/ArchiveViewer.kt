@@ -15,6 +15,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -184,6 +187,7 @@ private fun ArchiveBrowserScreen(
     var activeToken by remember { mutableStateOf<CancelToken?>(null) }
     var progressPercent by remember { mutableStateOf<Int?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
+    val grid = Prefs.isGrid("ARCHIVE")
     var itemMenu by remember { mutableStateOf<DisplayArchiveItem?>(null) }
 
     val loaded by produceState<Result<List<ArchiveEntry>>?>(null, file.absolutePath, sessionPassword, reloadKey) {
@@ -341,6 +345,10 @@ private fun ArchiveBrowserScreen(
                 },
                 navigationIcon = { BackButton(::handleBack) },
                 actions = {
+                    ToolbarButton(
+                        if (grid) R.drawable.ic_list else R.drawable.ic_grid,
+                        stringResource(if (grid) R.string.action_show_as_list else R.string.action_show_as_grid),
+                    ) { Prefs.toggleGrid("ARCHIVE") }
                     Box {
                         ToolbarButton(R.drawable.ic_action_more, stringResource(R.string.action_more)) {
                             moreOpen = true
@@ -398,6 +406,65 @@ private fun ArchiveBrowserScreen(
                     }
                 }
                 shown.isEmpty() -> Text(stringResource(R.string.folder_empty))
+                else if (grid) LazyVerticalGrid(
+                    columns = GridCells.Adaptive(112.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 8.dp, top = 8.dp, end = 8.dp,
+                        bottom = padding.calculateBottomPadding() + 8.dp,
+                    ),
+                ) {
+                    items(shown, key = { it.fullPath }) { item ->
+                        Box {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (item.isDir) currentDir = item.fullPath else itemMenu = item
+                                    }
+                                    .padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                FileIcon(item.name, item.isDir, Modifier.size(56.dp))
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    item.name,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        textDirection = TextDirection.Content,
+                                    ),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (!item.isDir) {
+                                    Text(
+                                        Formatter.formatShortFileSize(context, item.sizeBytes),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = itemMenu?.fullPath == item.fullPath,
+                                onDismissRequest = { itemMenu = null },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.action_open)) },
+                                    onClick = {
+                                        itemMenu = null
+                                        runExtractEntry(item, preview = true)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.archive_extract_one)) },
+                                    onClick = {
+                                        itemMenu = null
+                                        runExtractEntry(item, preview = false)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = padding.calculateBottomPadding()),

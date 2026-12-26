@@ -83,17 +83,22 @@ class MainActivity : ComponentActivity() {
             ProvideAppLocale {
             MaterialTheme(colorScheme = colors) {
                 Surface(Modifier.fillMaxSize()) {
-                    if (granted) {
-                        App(resumes)
-                        // Once per start; rotating does not repeat it.
-                        var checkedTrash by rememberSaveable { mutableStateOf(false) }
-                        LaunchedEffect(Unit) {
-                            if (!checkedTrash) {
-                                checkedTrash = true
-                                FileOps.deleteExpired(Prefs.trashDays)
+                    var explainNotifications by remember { mutableStateOf(false) }
+                    if (granted || Prefs.welcomeDismissed) {
+                        App(
+                            refresh = resumes,
+                            hasAccess = granted,
+                            onRequestAccess = ::requestAccess,
+                        )
+                        if (granted) {
+                            var checkedTrash by rememberSaveable { mutableStateOf(false) }
+                            LaunchedEffect(Unit) {
+                                if (!checkedTrash) {
+                                    checkedTrash = true
+                                    FileOps.deleteExpired(Prefs.trashDays)
+                                }
                             }
                         }
-                        // Here, so it shows on every screen.
                         OperationDialogs()
                         val long = FileOps.operation?.token != null
                         LaunchedEffect(long) {
@@ -101,19 +106,34 @@ class MainActivity : ComponentActivity() {
                                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
                                 PackageManager.PERMISSION_GRANTED
                             ) {
-                                askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                explainNotifications = true
                             }
                         }
-                    } else {
-                        Column(
-                            Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(stringResource(R.string.permission_message))
-                            Spacer(Modifier.height(16.dp))
-                            Button(onClick = ::requestAccess) { Text(stringResource(R.string.action_allow_access)) }
+                        if (explainNotifications) {
+                            AlertDialog(
+                                onDismissRequest = { explainNotifications = false },
+                                title = { Text(stringResource(R.string.notification_explain_title)) },
+                                text = { Text(stringResource(R.string.notification_explain_body)) },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        explainNotifications = false
+                                        if (Build.VERSION.SDK_INT >= 33) {
+                                            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    }) { Text(stringResource(R.string.action_ok)) }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { explainNotifications = false }) {
+                                        Text(stringResource(R.string.welcome_not_now))
+                                    }
+                                },
+                            )
                         }
+                    } else {
+                        WelcomePermissionPage(
+                            onAllow = ::requestAccess,
+                            onNotNow = { Prefs.dismissWelcome() },
+                        )
                     }
                 }
             }
@@ -177,9 +197,10 @@ private fun rootOf(screen: Screen): String =
     }
 
 @Composable
-private fun App(refresh: Int) {
+private fun App(refresh: Int, hasAccess: Boolean, onRequestAccess: () -> Unit) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var path by rememberSaveable { mutableStateOf("") }
+    var storageRoot by rememberSaveable { mutableStateOf("") }
     val scrolls = remember { HashMap<String, LazyListState>() }
     val grids = remember { HashMap<String, LazyGridState>() }
 
@@ -239,16 +260,35 @@ private fun App(refresh: Int) {
             },
         )
     } else if (screen == Screen.HOME) {
-        HomeScreen(refresh, onSearch = { openSearch(null) }) { target ->
-            scrolls.clear()
-            grids.clear()
-            resultFolder = null
-            path = rootOf(target)
-            screen = target
-        }
+        HomeScreen(
+            refresh = refresh,
+            hasAccess = hasAccess,
+            onRequestAccess = onRequestAccess,
+            onSearch = { openSearch(null) },
+            onOpen = { target ->
+                scrolls.clear()
+                grids.clear()
+                resultFolder = null
+                storageRoot = ""
+                path = rootOf(target)
+                screen = target
+            },
+            onOpenPath = { root ->
+                scrolls.clear()
+                grids.clear()
+                resultFolder = null
+                storageRoot = root
+                path = root
+                screen = Screen.STORAGE
+            },
+        )
     } else if (screen == Screen.SETTINGS) {
         BackHandler { screen = Screen.HOME }
-        SettingsScreen(onBack = { screen = Screen.HOME })
+        SettingsScreen(
+            hasAccess = hasAccess,
+            onRequestAccess = onRequestAccess,
+            onBack = { screen = Screen.HOME },
+        )
     } else if (screen == Screen.TRASH) {
         BackHandler { screen = Screen.HOME }
         TrashScreen(refresh, onBack = { screen = Screen.HOME })
@@ -407,8 +447,8 @@ private fun Browser(
     val entries = result?.getOrNull()
     val partial = current?.partial == true
     val selection = FileOps.selection
-    val canUseGrid = screen == Screen.IMAGES || screen == Screen.VIDEOS || screen == Screen.AUDIO
-    val grid = canUseGrid && screen.name in Prefs.grids
+    val gridKey = if (media != null) screen.name else path
+    val grid = Prefs.isGrid(gridKey)
     // A new order starts at the top again.
     val scrollKey = "$key|${current?.sort}"
     val listState = scrolls.getOrPut(scrollKey) { LazyListState() }
@@ -447,11 +487,11 @@ private fun Browser(
                         if (media == null) {
                             ToolbarButton(R.drawable.ic_search, stringResource(R.string.action_search), onSearch)
                         }
-                        if (canUseGrid) {
+                        run {
                             ToolbarButton(
                                 if (grid) R.drawable.ic_list else R.drawable.ic_grid,
                                 stringResource(if (grid) R.string.action_show_as_list else R.string.action_show_as_grid),
-                            ) { Prefs.toggleGrid(screen.name) }
+                            ) { Prefs.toggleGrid(gridKey) }
                         }
                         SortButton(sort, hiddenToggle = media == null)
                         if (media == null) {
@@ -496,6 +536,50 @@ private fun Browser(
         NewFolderDialog(onDismiss = { creating = false }) { name ->
             creating = false
             FileOps.newFolder(path, name)
+        }
+    }
+}
+
+@Composable
+private fun WelcomePermissionPage(onAllow: () -> Unit, onNotNow: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            painter = androidx.compose.ui.res.painterResource(R.drawable.ic_folder),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(72.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            stringResource(R.string.welcome_title),
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            stringResource(R.string.welcome_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.welcome_limited_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onAllow, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.action_allow_access))
+        }
+        Spacer(Modifier.height(8.dp))
+        TextButton(onClick = onNotNow) {
+            Text(stringResource(R.string.welcome_not_now))
         }
     }
 }
