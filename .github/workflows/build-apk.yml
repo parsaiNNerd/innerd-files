@@ -124,6 +124,8 @@ jobs:
             echo "::warning::No signed release APK, so no GitHub Release was made"
             exit 0
           fi
+          cp "${apks[0]}" Files.apk
+          apks=(Files.apk)
           tag="v0.1.${GITHUB_RUN_NUMBER}"
 
           # Release notes. Nothing in this part may fail the build.

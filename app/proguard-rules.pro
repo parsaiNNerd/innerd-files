@@ -13,5 +13,10 @@
 # including the PDF engine and its search callback.
 -keep class io.github.parsainnerd.filemanager.core.** { *; }
 
+# Keep viewer activities and media playback service declared in AndroidManifest.xml.
+-keep class io.github.parsainnerd.filemanager.MediaViewerActivity { *; }
+-keep class io.github.parsainnerd.filemanager.TextViewerActivity { *; }
+-keep class io.github.parsainnerd.filemanager.MediaService { *; }
+
 # Annotations such as @Structure.FieldOrder and generic types are read at run time.
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

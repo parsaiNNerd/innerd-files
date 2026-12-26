@@ -206,6 +206,10 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
   - RTL: `android:supportsRtl="true"` in manifest, `ic_back.xml` auto-mirrored back arrow, `TextDirection.Content` for Persian/Arabic file names and outline titles (paths stay `TextDirection.Ltr`). Dates use Gregorian format with localized month names and Western digits (0–9) for consistency.
   - Font: uses system font (no bundled Vazirmatn) to keep APK size minimal; Xiaomi/MIUI/HyperOS and modern Android render Persian well.
   - PDF viewer (`rust/src/pdf_text.rs`): search normalizes Persian/Arabic variants (`ی`/`ي`/`ى` -> `ی`, `ک`/`ك` -> `ک`, `ة` -> `ه`, `آ`/`أ`/`إ` -> `ا`), ignores diacritics/tatweel, folds ZWNJ to space, normalizes presentation forms in copied text and outline titles, and merges RTL `line_boxes` symmetrically. New Rust unit tests added; not yet run in this environment (no Rust/Android toolchain here).
+- Added now, not yet built in CI or tested on the phone: built-in image viewer, video player, text/code viewer+editor, and music player with background playback service (`MediaViewer.kt`, `MediaSession.kt`, `MediaService.kt`, `TextViewer.kt`, `SyntaxHighlight.kt`).
+  - Zero new dependencies: uses Android platform `MediaPlayer`, `MediaSession`, `Notification.MediaStyle`, `ImageDecoder`/`AnimatedImageDrawable`, `BitmapFactory` sampling + `ExifInterface`, and `WallpaperManager`.
+  - Manifest adds `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `SET_WALLPAPER`, `MediaService`, `MediaViewerActivity` (`image/*`, `video/*`, `audio/*`), and `TextViewerActivity` (`text/*`).
+  - R8 keep rules updated for `MediaViewerActivity`, `TextViewerActivity`, and `MediaService`.
 - Next step: push, fix any build errors from the Actions log, then test PDFs: 200-page scan, large drawing, password, damaged file, open from another app.
 - Still to check from the last version: last item above the buttons (gesture and 3-button) in folders, categories, search, trash, homepage; keyboard in search; selection, trash and paste bars; icons in light and dark.
 
@@ -248,3 +252,5 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
   apps can open their PDFs with Files too.
 - 2026-12-26: Full Persian (Farsi) language support and RTL layout across the entire app and PDF viewer, with a Language setting (System / English / فارسی) that applies immediately without reinstalling. PDF search now matches Persian and Arabic letter variants (ی/ي and ک/ك), copies text in logical order, and handles RTL highlights and outlines.
   پشتیبانی کامل از زبان فارسی و چیدمان راست‌به‌چپ (RTL) در کل برنامه و نمایشگر PDF اضافه شد؛ شامل تنظیم زبان، جستجوی هوشمند فارسی (ی/ي و ک/ك) و کپی صحیح متن.
+- 2026-12-26: Built-in image viewer, video player, text/code editor, and music player with background playback and notification controls. All new UI is localized in English and Persian with RTL support, and "Open with" still lets you choose other apps.
+  نمایشگر داخلی تصاویر، پخش‌کننده ویدیو، ویرایشگر متن و کد، و پخش‌کننده موسیقی با پخش در پس‌زمینه و کنترل اعلان اضافه شد (با پشتیبانی کامل از فارسی و راست‌به‌چپ).

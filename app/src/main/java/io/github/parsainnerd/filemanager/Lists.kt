@@ -227,7 +227,7 @@ fun FileItems(
             FileOps.selection != null -> FileOps.toggle(entry.path)
             entry.isDir -> onOpenFolder(entry.path)
             isZip(entry) -> actions.zip = entry
-            else -> openFile(context, entry.path)
+            else -> openFile(context, entry.path, listEntries = entries)
         }
     }
 
@@ -424,7 +424,7 @@ fun FileActionBar(entries: List<FileEntry>, actions: FileActions) {
                 } else {
                     item(stringResource(R.string.action_open)) {
                         FileOps.selection = null
-                        openFile(context, file.path)
+                        openFile(context, file.path, listEntries = entries)
                     }
                 }
                 item(stringResource(R.string.action_open_with)) {

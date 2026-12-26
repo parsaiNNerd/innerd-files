@@ -215,4 +215,51 @@ Deleted %2$s, %3$s</string>
     <string name="pdf_copy_label">PDF text</string>
     <string name="pdf_copy_too_large">Cannot copy that much text</string>
     <string name="pdf_no_app">No app can take this file</string>
+
+    <!-- Media viewer & Music player -->
+    <string name="media_counter">%1$d / %2$d</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_prev">Previous</string>
+    <string name="media_next">Next</string>
+    <string name="media_repeat">Repeat</string>
+    <string name="media_repeat_off">Repeat off</string>
+    <string name="media_repeat_all">Repeat all</string>
+    <string name="media_repeat_one">Repeat one</string>
+    <string name="media_shuffle">Shuffle</string>
+    <string name="media_fullscreen">Fullscreen</string>
+    <string name="media_exit_fullscreen">Exit fullscreen</string>
+    <string name="media_set_wallpaper">Set as wallpaper</string>
+    <string name="media_wallpaper_set">Wallpaper updated</string>
+    <string name="media_wallpaper_failed">Could not set wallpaper</string>
+    <string name="media_wallpaper_home">Home screen</string>
+    <string name="media_wallpaper_lock">Lock screen</string>
+    <string name="media_wallpaper_both">Both screens</string>
+    <string name="media_cannot_load">Cannot load this file</string>
+    <string name="media_playback_error">Cannot play this file</string>
+    <string name="media_no_items">No media files</string>
+    <string name="media_unknown_artist">Unknown artist</string>
+    <string name="notification_channel_media">Music player</string>
+    <string name="media_moved_to_trash">Moved to trash</string>
+
+    <!-- Text viewer & editor -->
+    <string name="text_edit">Edit</string>
+    <string name="text_view">View</string>
+    <string name="text_save">Save</string>
+    <string name="text_saved">Saved</string>
+    <string name="text_save_failed">Could not save file</string>
+    <string name="text_undo">Undo</string>
+    <string name="text_wrap">Word wrap</string>
+    <string name="text_line_numbers">Line numbers</string>
+    <string name="text_font_size">Font size</string>
+    <string name="text_search_placeholder">Find in text</string>
+    <string name="text_readonly_large">Large file (&gt;5 MB) — view only</string>
+    <string name="text_readonly_external">Opened from another app — view only</string>
+    <string name="text_unsaved_title">Unsaved changes</string>
+    <string name="text_unsaved_message">Save changes before closing?</string>
+    <string name="text_discard">Discard</string>
+    <string name="text_cannot_open">Cannot read this text file</string>
+    <string name="text_font_smaller">Decrease font size</string>
+    <string name="text_font_larger">Increase font size</string>
 </resources>
+

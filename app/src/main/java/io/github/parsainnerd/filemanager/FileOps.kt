@@ -119,6 +119,11 @@ object FileOps {
         conflict = null
     }
 
+    fun notifyFileUpdated(path: String) {
+        rescan(listOf(path))
+        revision++
+    }
+
     fun rename(entry: FileEntry, newName: String) {
         val newPath = "${entry.path.substringBeforeLast('/')}/$newName"
         launchJob(
@@ -163,9 +168,15 @@ object FileOps {
         }
     }
 
-    fun trash(entries: List<FileEntry>) {
+    fun trash(entries: List<FileEntry>, onComplete: (() -> Unit)? = null) {
         val paths = entries.map { it.path }
-        launchJob(res(R.string.op_moving_to_trash), onDone = { forget(it.changed) }) {
+        launchJob(
+            res(R.string.op_moving_to_trash),
+            onDone = {
+                forget(it.changed)
+                onComplete?.invoke()
+            },
+        ) {
             trashItems(paths, trashDir)
         }
     }

@@ -215,4 +215,51 @@
     <string name="pdf_copy_label">متن PDF</string>
     <string name="pdf_copy_too_large">امکان کپی این مقدار متن نیست</string>
     <string name="pdf_no_app">هیچ برنامه‌ای نمی‌تواند این فایل را باز کند</string>
+
+    <!-- Media viewer & Music player -->
+    <string name="media_counter">%1$d / %2$d</string>
+    <string name="media_play">پخش</string>
+    <string name="media_pause">توقف موقت</string>
+    <string name="media_prev">قبلی</string>
+    <string name="media_next">بعدی</string>
+    <string name="media_repeat">تکرار</string>
+    <string name="media_repeat_off">بدون تکرار</string>
+    <string name="media_repeat_all">تکرار همه</string>
+    <string name="media_repeat_one">تکرار یک مورد</string>
+    <string name="media_shuffle">پخش تصادفی</string>
+    <string name="media_fullscreen">تمام‌صفحه</string>
+    <string name="media_exit_fullscreen">خروج از تمام‌صفحه</string>
+    <string name="media_set_wallpaper">تنظیم به‌عنوان تصویر زمینه</string>
+    <string name="media_wallpaper_set">تصویر زمینه تغییر کرد</string>
+    <string name="media_wallpaper_failed">امکان تنظیم تصویر زمینه نیست</string>
+    <string name="media_wallpaper_home">صفحه اصلی</string>
+    <string name="media_wallpaper_lock">صفحه قفل</string>
+    <string name="media_wallpaper_both">هر دو صفحه</string>
+    <string name="media_cannot_load">امکان بارگذاری این فایل نیست</string>
+    <string name="media_playback_error">امکان پخش این فایل نیست</string>
+    <string name="media_no_items">فایل رسانه‌ای وجود ندارد</string>
+    <string name="media_unknown_artist">هنرمند ناشناس</string>
+    <string name="notification_channel_media">پخش‌کننده موسیقی</string>
+    <string name="media_moved_to_trash">به سطل زباله منتقل شد</string>
+
+    <!-- Text viewer & editor -->
+    <string name="text_edit">ویرایش</string>
+    <string name="text_view">نمایش</string>
+    <string name="text_save">ذخیره</string>
+    <string name="text_saved">ذخیره شد</string>
+    <string name="text_save_failed">امکان ذخیره فایل نیست</string>
+    <string name="text_undo">واگرد</string>
+    <string name="text_wrap">شکستن خطوط</string>
+    <string name="text_line_numbers">شماره خطوط</string>
+    <string name="text_font_size">اندازه قلم</string>
+    <string name="text_search_placeholder">جستجو در متن</string>
+    <string name="text_readonly_large">فایل بزرگ (بیش از 5 مگابایت) — فقط خواندنی</string>
+    <string name="text_readonly_external">باز شده از برنامه دیگر — فقط خواندنی</string>
+    <string name="text_unsaved_title">تغییرات ذخیره نشده</string>
+    <string name="text_unsaved_message">آیا تغییرات قبل از بستن ذخیره شوند؟</string>
+    <string name="text_discard">نادیده گرفتن</string>
+    <string name="text_cannot_open">امکان خواندن این فایل متنی نیست</string>
+    <string name="text_font_smaller">کوچک کردن قلم</string>
+    <string name="text_font_larger">بزرگ کردن قلم</string>
 </resources>
+
