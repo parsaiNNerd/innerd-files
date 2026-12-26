@@ -24,7 +24,6 @@ A simple, lightweight Android file manager.
 - Search, sort and thumbnails were added at Parsa's request.
 - Auto app version, share, file details and a hidden-files toggle were added at Parsa's request.
 - Zip/unzip and GitHub Releases were added at Parsa's request.
-- Built-in PDF, image, video, and text viewer/editor were added at Parsa's request.
 - NOT in MVP (later, only if Parsa asks):
   duplicate finder, cloud/FTP/SMB, root access.
 
@@ -201,11 +200,8 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
 - Added now, **never compiled** (no Rust or Android toolchain where it was written), not tested: built-in PDF viewer. Rust: `pdf.rs` (Pdfium via `pdfium-render` =0.9.8, raw bindings; one global lock), `pdf_text.rs` (search, selection, outline; unit tests not yet run). Kotlin: `PdfActivity.kt` (VIEW intent, password, errors), `PdfViewer.kt` (bars, search, contents), `PdfPages.kt` (gestures, tiles, bitmap cache). Text selection stays within one page.
 - libpdfium.so: bblanchon/pdfium-binaries `chromium/8179` arm64, downloaded by the Gradle task `fetchPdfium`, SHA-256 checked. Adds about 7 MB to the APK (estimate).
 - `Cargo.lock` does not list the new crates yet. CI runs `cargo fetch` first. Locally run `cargo fetch` in `rust/` once, then commit `Cargo.lock` (the workflow step can then be removed).
-- Added now, **not compiled or tested** (no Android/Gradle/Rust toolchain in this session): built-in Image + Video viewer and Text viewer + editor (`ViewerState.kt`, `MediaViewer.kt`, `TextViewer.kt`, `SyntaxHighlight.kt`, 12 vector drawables in `res/drawable/`, wired into `MainActivity.kt`, `Lists.kt`, `FileOps.kt`, `OpenFiles.kt`, `baseline-prof.txt`).
-  - Hosted inside `MainActivity` (`ViewerState`) rather than separate activities, so `AndroidManifest.xml` was not touched (note: external `VIEW` intents for image/video/text still go through system choosers until intent-filters are added to `AndroidManifest.xml`).
-  - Video playback uses Android's platform `MediaPlayer` + `TextureView` (0 KB APK size overhead; no new Gradle dependencies).
-  - Text save writes atomically in Kotlin via same-directory temp file + `fd.sync()` + `Files.move(REPLACE_EXISTING, ATOMIC_MOVE)` so Rust was not modified.
-- Next step: push, fix any build errors from the Actions log, then test PDFs (200-page scan, large drawing, password, damaged file, open from another app) plus the new Image/Video viewer (swipe mixed list, pinch/double-tap zoom, animated GIF/WebP, EXIF rotation, video seek/resume/landscape/background pause, delete to trash, set wallpaper) and Text viewer/editor (extensionless plain text, search, word wrap, font size, >5 MB view-only, save preserving CRLF/BOM, RTL Persian/Arabic, keyboard insets).
+- Next step: push, fix any build errors from the Actions log, then test PDFs: 200-page scan, large drawing, password, damaged file, open from another app.
+- Still to check from the last version: last item above the buttons (gesture and 3-button) in folders, categories, search, trash, homepage; keyboard in search; selection, trash and paste bars; icons in light and dark.
 
 ## Changelog
 
@@ -244,12 +240,3 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
   whole document, select and copy text, jump to any page, use the table of
   contents, switch to dark reading, and open password-protected files. Other
   apps can open their PDFs with Files too.
-- 2026-12-26: Added built-in image, video, and text viewers and a text editor:
-  - Swipe left and right across photos and videos in the same folder or list,
-    with pinch/double-tap zoom, animated GIF/WebP, wallpaper, share, details,
-    and move to trash.
-  - Play videos with seek bar, fullscreen landscape, resume position, and
-    auto-pause in the background.
-  - View and edit text and code files with line numbers, word wrap, font size
-    controls, in-file search, undo/redo, lightweight syntax highlighting, RTL
-    text support, and safe saving.

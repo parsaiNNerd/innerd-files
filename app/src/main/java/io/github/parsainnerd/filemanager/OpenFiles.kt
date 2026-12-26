@@ -9,7 +9,7 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
 
-internal fun mimeType(name: String): String =
+private fun mimeType(name: String): String =
     when (val extension = name.substringAfterLast('.', "").lowercase()) {
         "apk" -> "application/vnd.android.package-archive"
         "md", "log" -> "text/plain"

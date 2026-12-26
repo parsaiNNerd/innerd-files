@@ -47,16 +47,6 @@ Lio/github/parsainnerd/filemanager/ThumbnailDisk*;
 HSPLio/github/parsainnerd/filemanager/SearchScreenKt*;->**(**)**
 Lio/github/parsainnerd/filemanager/SearchScreenKt*;
 
-# Built-in media and text viewers.
-PLio/github/parsainnerd/filemanager/ViewerState*;->**(**)**
-Lio/github/parsainnerd/filemanager/ViewerState*;
-PLio/github/parsainnerd/filemanager/MediaViewerKt*;->**(**)**
-Lio/github/parsainnerd/filemanager/MediaViewerKt*;
-PLio/github/parsainnerd/filemanager/TextViewerKt*;->**(**)**
-Lio/github/parsainnerd/filemanager/TextViewerKt*;
-PLio/github/parsainnerd/filemanager/SyntaxHighlightKt*;->**(**)**
-Lio/github/parsainnerd/filemanager/SyntaxHighlightKt*;
-
 # The bridge to Rust, loaded by the first folder or search.
 HSPLio/github/parsainnerd/filemanager/core/**->**(**)**
 Lio/github/parsainnerd/filemanager/core/**;
