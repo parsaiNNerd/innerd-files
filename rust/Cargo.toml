@@ -14,6 +14,8 @@ path = "src/bin/uniffi-bindgen.rs"
 uniffi = { version = "=0.29.4", features = ["cli"] }
 thiserror = "=2.0.17"
 zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Pdfium wrapper. The library itself (libpdfium.so) is fetched by app/build.gradle.kts.
+pdfium-render = { version = "=0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 
 [profile.release]
 opt-level = 3

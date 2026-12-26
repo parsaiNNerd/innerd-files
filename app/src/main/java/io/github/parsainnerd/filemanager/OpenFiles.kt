@@ -76,6 +76,15 @@ fun openFile(context: Context, path: String, chooser: Boolean = false) {
         FileOps.error = "File not found"
         return
     }
+    // PDFs open in the built-in viewer; "Open with" still offers other apps.
+    if (!chooser && file.extension.equals("pdf", ignoreCase = true)) {
+        context.startActivity(
+            Intent(context, PdfActivity::class.java)
+                .putExtra(PdfActivity.EXTRA_PATH, path)
+                .addFlags(if (context is android.app.Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        return
+    }
     val noApp = "No app can open this file"
     try {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)

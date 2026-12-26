@@ -3,4 +3,6 @@
     <external-path name="internal" path="." />
     <!-- SD cards and USB storage are mounted under /storage. -->
     <root-path name="storage" path="storage/" />
+    <!-- PDFs received from other apps, so the viewer can share them. -->
+    <cache-path name="opened" path="opened/" />
 </paths>

@@ -9,7 +9,8 @@
 # JNA has desktop-only code that mentions java.awt, which Android lacks.
 -dontwarn java.awt.**
 
-# The UniFFI bindings to the Rust core, which are the whole Rust bridge.
+# The UniFFI bindings to the Rust core, which are the whole Rust bridge,
+# including the PDF engine and its search callback.
 -keep class io.github.parsainnerd.filemanager.core.** { *; }
 
 # Annotations such as @Structure.FieldOrder and generic types are read at run time.

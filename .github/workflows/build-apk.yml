@@ -64,6 +64,12 @@ jobs:
         with:
           tool: cargo-ndk
 
+      # Adds crates that Cargo.lock does not list yet (pdfium-render and what it
+      # needs). Crates already locked keep their versions.
+      - name: Complete Cargo.lock
+        working-directory: rust
+        run: cargo fetch
+
       - name: Test Rust core
         working-directory: rust
         run: cargo test --locked

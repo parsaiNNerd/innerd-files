@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -6,6 +9,7 @@ plugins {
 val rustDir = rootProject.file("rust")
 val jniDir = layout.buildDirectory.dir("rustJniLibs").get().asFile
 val bindingsDir = layout.buildDirectory.dir("generated/uniffi").get().asFile
+val pdfiumDir = layout.buildDirectory.dir("pdfiumJniLibs")
 val keystore: String? = System.getenv("KEYSTORE_FILE")
 // GitHub Actions passes its run number; local builds are 1.
 val buildNumber: Int = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
@@ -50,6 +54,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets["main"].jniLibs.srcDir(jniDir)
+    sourceSets["main"].jniLibs.srcDir(pdfiumDir.get().asFile)
     sourceSets["main"].kotlin.directories.add(bindingsDir.absolutePath)
 }
 
@@ -83,11 +88,54 @@ val uniffiBindings = tasks.register<Exec>("uniffiBindings") {
     )
 }
 
-tasks.named("preBuild") { dependsOn(cargoAndroid, uniffiBindings) }
+// Pdfium: the official arm64 build, pinned by release and checksum.
+abstract class FetchPdfium : DefaultTask() {
+    @get:Input abstract val url: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:OutputDirectory abstract val output: DirectoryProperty
+    @get:Inject abstract val archives: ArchiveOperations
+    @get:Inject abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun fetch() {
+        val archive = temporaryDir.resolve("pdfium.tgz")
+        URI(url.get()).toURL().openStream().use { input ->
+            archive.outputStream().use { input.copyTo(it) }
+        }
+        val actual = MessageDigest.getInstance("SHA-256")
+            .digest(archive.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        check(actual == sha256.get()) { "Pdfium checksum mismatch: $actual" }
+        files.sync {
+            from(archives.tarTree(archives.gzip(archive))) {
+                include("lib/libpdfium.so")
+                eachFile { path = "arm64-v8a/$name" }
+                includeEmptyDirs = false
+            }
+            into(output)
+        }
+        check(output.get().asFile.resolve("arm64-v8a/libpdfium.so").isFile) {
+            "libpdfium.so was not in the archive"
+        }
+    }
+}
+
+val fetchPdfium = tasks.register<FetchPdfium>("fetchPdfium") {
+    url.set(
+        "https://github.com/bblanchon/pdfium-binaries/releases/download/" +
+            "chromium%2F8179/pdfium-android-arm64.tgz",
+    )
+    sha256.set("e74f8d3deb968dcf7e09a15152f19393df932ffc4e519149e61e8e0ee15c9753")
+    output.set(pdfiumDir)
+}
+
+tasks.named("preBuild") { dependsOn(cargoAndroid, uniffiBindings, fetchPdfium) }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.09.00"))
     implementation("androidx.compose.material3:material3")
+    // Fling and zoom animations in the PDF viewer.
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     // Installs src/main/baseline-prof.txt for apps that did not come from Play.

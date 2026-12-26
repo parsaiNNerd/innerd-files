@@ -17,6 +17,8 @@ uniffi::setup_scaffolding!();
 const COPY_CHUNK: u64 = 4 * 1024 * 1024;
 
 mod archive;
+mod pdf;
+mod pdf_text;
 mod progress;
 mod walk;
 pub use archive::{compress_items, compress_items_job, extract_zip, extract_zip_job};

@@ -197,7 +197,11 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
   - Icons: no emoji. Vector drawables in `res/drawable` (no icon library); file types and their colors in `FileIcons.kt`; blue folder `ic_folder`.
   - Dates: `formatDate` ("26 Dec 2026", English).
   - Homepage: compact categories, then the Storage card, then Recent files and Trash, version at the bottom.
-- Next step: push to GitHub, check Actions, install and check: last item above the buttons (gesture and 3-button) in folders, categories, search, trash, homepage; keyboard in search; selection, trash and paste bars; icons in light and dark.
+- Added now, **never compiled** (no Rust or Android toolchain where it was written), not tested: built-in PDF viewer. Rust: `pdf.rs` (Pdfium via `pdfium-render` =0.9.8, raw bindings; one global lock), `pdf_text.rs` (search, selection, outline; unit tests not yet run). Kotlin: `PdfActivity.kt` (VIEW intent, password, errors), `PdfViewer.kt` (bars, search, contents), `PdfPages.kt` (gestures, tiles, bitmap cache). Text selection stays within one page.
+- libpdfium.so: bblanchon/pdfium-binaries `chromium/8179` arm64, downloaded by the Gradle task `fetchPdfium`, SHA-256 checked. Adds about 7 MB to the APK (estimate).
+- `Cargo.lock` does not list the new crates yet. CI runs `cargo fetch` first. Locally run `cargo fetch` in `rust/` once, then commit `Cargo.lock` (the workflow step can then be removed).
+- Next step: push, fix any build errors from the Actions log, then test PDFs: 200-page scan, large drawing, password, damaged file, open from another app.
+- Still to check from the last version: last item above the buttons (gesture and 3-button) in folders, categories, search, trash, homepage; keyboard in search; selection, trash and paste bars; icons in light and dark.
 
 ## Changelog
 
@@ -232,3 +236,7 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
   behind the navigation buttons. New floating action bar in one row, new
   blue folders and colored file-type icons instead of emoji, dates shown as
   "26 Dec 2026", and a tidier homepage.
+- 2026-12-26: PDF files now open inside the app. Scroll and zoom, search the
+  whole document, select and copy text, jump to any page, use the table of
+  contents, switch to dark reading, and open password-protected files. Other
+  apps can open their PDFs with Files too.
