@@ -406,7 +406,7 @@ private fun ArchiveBrowserScreen(
                     }
                 }
                 shown.isEmpty() -> Text(stringResource(R.string.folder_empty))
-                else if (grid) LazyVerticalGrid(
+                grid -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(112.dp),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
