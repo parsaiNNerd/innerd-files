@@ -2,6 +2,7 @@ package io.github.parsainnerd.filemanager
 
 import android.app.WallpaperManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
