@@ -17,6 +17,8 @@ zip = { version = "=9.10.1", default-features = false, features = ["deflate-flat
 tar = "=0.4.44"
 flate2 = { version = "=1.1.1", default-features = false, features = ["zlib-rs"] }
 lzma-rs = "=0.3.0"
+# XML reader for Word, PowerPoint and Excel files (src/office.rs).
+quick-xml = "=0.37.5"
 # Pdfium wrapper. The library itself (libpdfium.so) is fetched by app/build.gradle.kts.
 pdfium-render = { version = "=0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe"] }
 

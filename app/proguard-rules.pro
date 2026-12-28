@@ -19,6 +19,8 @@
 -keep class io.github.parsainnerd.filemanager.MediaService { *; }
 # Its media session callback, noisy-audio receiver and focus listener.
 -keep class io.github.parsainnerd.filemanager.MediaService$* { *; }
+# Office viewer, opened by VIEW intents. Its Rust bindings are in .core, kept above.
+-keep class io.github.parsainnerd.filemanager.OfficeActivity { *; }
 -keep class io.github.parsainnerd.filemanager.ArchiveViewerActivity { *; }
 
 # Annotations such as @Structure.FieldOrder and generic types are read at run time.

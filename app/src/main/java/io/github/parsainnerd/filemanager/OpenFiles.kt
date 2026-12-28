@@ -23,6 +23,9 @@ internal val audioExtensions = setOf(
     "mp3", "m4a", "flac", "ogg", "wav", "aac", "opus", "amr",
 )
 
+/** The old binary formats are listed so they get a clear message. */
+internal val officeExtensions = setOf("docx", "pptx", "xlsx", "rtf", "doc", "ppt", "xls")
+
 internal val textExtensions = setOf(
     "txt", "md", "log", "json", "xml", "csv", "html", "htm", "css",
     "js", "mjs", "ts", "tsx", "jsx", "kt", "kts", "java", "rs", "py",
@@ -202,6 +205,14 @@ fun openFile(
                 context.startActivity(
                     Intent(context, ArchiveViewerActivity::class.java)
                         .putExtra(ArchiveViewerActivity.EXTRA_PATH, path)
+                        .addFlags(flags),
+                )
+                return
+            }
+            file.extension.lowercase() in officeExtensions -> {
+                context.startActivity(
+                    Intent(context, OfficeActivity::class.java)
+                        .putExtra(OfficeActivity.EXTRA_PATH, path)
                         .addFlags(flags),
                 )
                 return

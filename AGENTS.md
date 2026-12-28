@@ -227,7 +227,12 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
   - A user pause detaches the foreground notification (so it can be swiped; swipe = stop). A call pause stays in the foreground.
   - Close, swipe and removing the app from Recents release the player, focus and notification. Back out of the player keeps playing.
   - To test on the phone: lock screen seek and Close, call while playing and while paused, unplug headphones, swipe the paused notification, remove from Recents, tap the notification after several track changes.
-- Next step: push, fix any build errors from the Actions log, test the music list above, then PDFs: 200-page scan, large drawing, password, damaged file, open from another app.
+- Added now, not yet built in CI or tested on the phone: view-only Office viewer for .docx, .pptx, .xlsx, .rtf (`rust/src/office.rs`, `office/rtf.rs`, `OfficeViewer.kt`, VIEW intents). 64 Rust tests and binding generation pass; files made by python-docx, openpyxl and python-pptx parsed. Kotlin was NOT compiled (imports checked against android.jar and existing files); not built for aarch64 here.
+  - Design: Rust writes escaped HTML + pictures to `cacheDir/office`; a WebView without JavaScript serves them from a fake origin. This gives zoom, find, selection and RTL without a UI library. No new permission (no INTERNET).
+  - Libraries: only `quick-xml` =0.37.5 (small, pure Rust, streaming, needs only memchr). Zip reading reuses `zip`; RTF is hand-written. No Apache POI/calamine (size). Size: host x86_64 release .so 2,470,784 -> 2,728,856 bytes (about +252 KB); arm64 not measured.
+  - Limits (keep): no page/slide layout, charts, shapes, headers/footers, footnotes, merged-down Word cells or EMF/WMF/TIFF pictures; lists show bullets, not numbers; dates show as YYYY-MM-DD; sheets stop at 3000 rows x 100 columns; old .doc/.xls/.ppt and encrypted files get a message.
+  - `rust/Cargo.lock` was out of date before this change (no tar, lzma-rs or pdfium-render entries, so `--locked` failed); it is regenerated and `cargo metadata --locked` passes.
+- Next step: push, fix any build errors from the Actions log, test the music list above, then Office files (Persian docx, multi-sheet xlsx, pptx with notes, rtf, password, damaged, open from another app), then PDFs: 200-page scan, large drawing, password, damaged file, open from another app.
 - Still to check from the last version: last item above the buttons (gesture and 3-button) in folders, categories, search, trash, homepage; keyboard in search; selection, trash and paste bars; icons in light and dark.
 
 ## Changelog
@@ -282,3 +287,9 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
   and stays paused when headphones are unplugged. Swiping the notification away
   or removing the app from Recents stops playback.
   مشکلات پخش‌کننده موسیقی برطرف شد. کنترل‌های اعلان و صفحه قفل (پخش/توقف، بعدی، قبلی، جابه‌جایی در آهنگ و بستن) کار می‌کنند و عنوان، هنرمند، تصویر و مدت درست را نشان می‌دهند. لمس اعلان، پخش‌کننده را بدون شروع دوباره آهنگ باز می‌کند. پخش پس از تماس تلفنی فقط اگر قبلاً در حال پخش بوده ادامه می‌یابد و با جدا شدن هدفون متوقف می‌ماند. کنار زدن اعلان یا حذف برنامه از برنامه‌های اخیر، پخش را قطع می‌کند.
+- 2026-12-28: Word (.docx), PowerPoint (.pptx), Excel (.xlsx) and RTF files now
+  open inside the app, view only. Text, headings, tables, pictures, sheet tabs,
+  slide list and notes, search, zoom, share, details and Open with. Persian text
+  shows right to left. Damaged, password protected and old .doc, .xls and .ppt
+  files show a clear message.
+  فایل‌های Word (‎.docx)، PowerPoint (‎.pptx)، Excel (‎.xlsx) و RTF اکنون داخل برنامه باز می‌شوند (فقط نمایش): متن، عنوان‌ها، جدول‌ها، تصویرها، برگه‌ها، فهرست اسلایدها و یادداشت‌ها، جستجو، بزرگ‌نمایی، هم‌رسانی، جزئیات و «باز کردن با». متن فارسی راست‌به‌چپ نمایش داده می‌شود. برای فایل خراب، رمزدار یا قالب قدیمی پیام روشن نشان داده می‌شود.

@@ -290,6 +290,17 @@ Deleted %2$s, %3$s</string>
     <string name="removable_trash_warning">This item is on removable storage. Moving it to internal trash will copy it first, which may be slow for large files.</string>
     <string name="error_fat32_limit">Cannot write a file larger than 4 GB on a FAT32 drive.</string>
     <string name="error_read_only_storage">This storage device is read-only.</string>
+    <string name="office_password">This file is password protected and cannot be shown.</string>
+    <string name="office_old_format">Old .doc, .xls and .ppt files are not supported. Try another app.</string>
+    <string name="office_damaged">This file is damaged or not a supported document.</string>
+    <string name="office_too_large">This file is too large to show.</string>
+    <string name="office_truncated">Large file: only the first part is shown.</string>
+    <string name="office_slides">Slides</string>
+    <string name="office_notes">Notes</string>
+    <string name="office_untitled">Untitled</string>
+    <string name="office_empty">This sheet is empty</string>
+    <string name="office_no_image">[Picture not supported]</string>
+    <string name="office_matches">%1$d / %2$d</string>
 </resources>
 
 

@@ -17,6 +17,7 @@ uniffi::setup_scaffolding!();
 const COPY_CHUNK: u64 = 4 * 1024 * 1024;
 
 mod archive;
+mod office;
 mod pdf;
 mod pdf_text;
 mod progress;
@@ -26,6 +27,7 @@ pub use archive::{
     extract_archive_job, extract_zip, extract_zip_job, list_archive, ArchiveEntry,
     ArchiveFormat,
 };
+pub use office::{open_office, OfficeDoc, OfficeError, OfficeKind, OfficePage};
 pub use progress::{CancelToken, Progress, ProgressListener};
 use progress::Tracker;
 

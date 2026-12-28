@@ -290,6 +290,17 @@
     <string name="removable_trash_warning">این مورد روی حافظه خارجی است. انتقال به سطل زباله داخلی ابتدا آن را کپی می‌کند و برای فایل‌های بزرگ ممکن است زمان‌بر باشد.</string>
     <string name="error_fat32_limit">امکان نوشتن فایل بزرگ‌تر از 4 گیگابایت روی درایو FAT32 نیست.</string>
     <string name="error_read_only_storage">این حافظه فقط خواندنی است.</string>
+    <string name="office_password">این فایل رمزگذاری شده است و نمایش داده نمی‌شود.</string>
+    <string name="office_old_format">فایل‌های قدیمی ‎.doc، ‎.xls و ‎.ppt پشتیبانی نمی‌شوند. برنامهٔ دیگری را امتحان کنید.</string>
+    <string name="office_damaged">این فایل خراب است یا سند پشتیبانی‌شده‌ای نیست.</string>
+    <string name="office_too_large">این فایل برای نمایش بیش از حد بزرگ است.</string>
+    <string name="office_truncated">فایل بزرگ است: فقط بخش اول نمایش داده می‌شود.</string>
+    <string name="office_slides">اسلایدها</string>
+    <string name="office_notes">یادداشت‌ها</string>
+    <string name="office_untitled">بدون عنوان</string>
+    <string name="office_empty">این برگه خالی است</string>
+    <string name="office_no_image">[تصویر پشتیبانی نمی‌شود]</string>
+    <string name="office_matches">%1$d / %2$d</string>
 </resources>
 
 
