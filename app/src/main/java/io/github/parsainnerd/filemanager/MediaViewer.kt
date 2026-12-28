@@ -80,7 +80,12 @@ class MediaViewerActivity : ComponentActivity() {
         FileOps.attach(applicationContext)
         Prefs.attach(applicationContext)
         enableEdgeToEdge()
-        resolveInputs()
+        val restored = savedInstanceState != null ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!showNowPlaying(intent)) {
+            resolveInputs()
+            if (kind == MediaKind.AUDIO && entries.isNotEmpty()) openMusic(restored)
+        }
         setContent {
             val dark = when (Prefs.theme) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -125,18 +130,9 @@ class MediaViewerActivity : ComponentActivity() {
                                     },
                                 )
                                 MediaKind.AUDIO -> MusicPlayerScreen(
-                                    items = entries,
-                                    initialIndex = startIndex,
+                                    items = MusicState.playlist.ifEmpty { entries },
                                     onBack = { finish() },
-                                    onDelete = { entry ->
-                                        MediaService.sendAction(this, MediaService.ACTION_STOP)
-                                        FileOps.trash(listOf(entry)) {
-                                            val remaining = ViewerSession.removePath(entry.path)
-                                            MusicState.playlist = remaining
-                                            entries = remaining
-                                            if (remaining.isEmpty()) finish()
-                                        }
-                                    },
+                                    onDelete = { entry -> deleteTrack(entry) },
                                 )
                             }
                         }
@@ -144,6 +140,61 @@ class MediaViewerActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun deleteTrack(entry: FileEntry) {
+        val wasPlaying = MusicState.isPlaying
+        MediaService.sendAction(this, MediaService.ACTION_STOP)
+        FileOps.trash(listOf(entry)) {
+            val at = MusicState.playlist.indexOfFirst { it.path == entry.path }
+            val remaining = MusicState.playlist.filterNot { it.path == entry.path }
+            ViewerSession.removePath(entry.path)
+            MusicState.playlist = remaining
+            entries = remaining
+            if (remaining.isEmpty()) {
+                finish()
+            } else {
+                MusicState.index = at.coerceIn(0, remaining.lastIndex)
+                MusicState.title = ""
+                MusicState.artist = ""
+                MusicState.art = null
+                if (wasPlaying) MediaService.playAt(this, MusicState.index)
+            }
+        }
+    }
+
+    /** A tap on the music notification while a viewer is already on top. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (showNowPlaying(intent)) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    /** Shows the player as it is, without touching playback. */
+    private fun showNowPlaying(source: Intent): Boolean {
+        if (!source.getBooleanExtra(EXTRA_NOW_PLAYING, false)) return false
+        if (MusicState.playlist.isEmpty()) {
+            finish()
+            return true
+        }
+        kind = MediaKind.AUDIO
+        entries = MusicState.playlist
+        startIndex = MusicState.index
+        return true
+    }
+
+    /** Starts the chosen track once. A recreated screen never starts playback. */
+    private fun openMusic(restored: Boolean) {
+        if (restored && MusicState.playlist.isNotEmpty()) {
+            entries = MusicState.playlist
+            return
+        }
+        val index = startIndex.coerceIn(0, entries.lastIndex)
+        val alreadyLoaded = MusicState.active && MusicState.current?.path == entries[index].path
+        MusicState.playlist = entries
+        MusicState.index = index
+        if (!restored && !alreadyLoaded) MediaService.playAt(this, index)
     }
 
     private fun resolveInputs() {
@@ -203,6 +254,7 @@ class MediaViewerActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PATH = "path"
         const val EXTRA_KIND = "kind"
+        const val EXTRA_NOW_PLAYING = "now_playing"
     }
 }
 
@@ -843,7 +895,6 @@ private fun VideoPlayerScreen(
 @Composable
 private fun MusicPlayerScreen(
     items: List<FileEntry>,
-    initialIndex: Int,
     onBack: () -> Unit,
     onDelete: (FileEntry) -> Unit,
 ) {
@@ -852,15 +903,7 @@ private fun MusicPlayerScreen(
     var deleteOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
 
-    LaunchedEffect(items, initialIndex) {
-        val sameList = MusicState.playlist == items && MusicState.index == initialIndex
-        if (!sameList) {
-            MusicState.playlist = items
-            MediaService.playAt(context, initialIndex)
-        }
-    }
-
-    val current = MusicState.current ?: items.getOrNull(initialIndex) ?: items.first()
+    val current = MusicState.current ?: items.firstOrNull() ?: return
     val dark = true
 
     Scaffold(

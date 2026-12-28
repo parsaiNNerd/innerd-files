@@ -221,7 +221,13 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
   - Removable storage (`StorageVolumes.kt`): detects SD card / USB OTG via `StorageManager`, live insert/remove `BroadcastReceiver`, homepage cards with read-only indicator, internal-trash warning for removable items, and MediaStore deduplication.
   - Destructive styling: Delete / Delete forever / Empty trash / Overwrite actions and confirm buttons render in `MaterialTheme.colorScheme.error` (red) in both light and dark themes; disabled actions stay greyed.
   - PDF search (`rust/src/pdf_text.rs`): checks logical order first; falls back to reversed visual-order RTL only when zero logical matches exist on the page. Rust unit tests updated.
-- Next step: push, fix any build errors from the Actions log, then test PDFs: 200-page scan, large drawing, password, damaged file, open from another app.
+- Added now, not yet built in CI or tested on the phone: music player fixes (`MediaService.kt`, `MediaViewer.kt`, R8 rule). Rules to keep:
+  - Only `MediaViewerActivity.openMusic` (a fresh open) and user actions start playback. The notification uses `EXTRA_NOW_PLAYING` and never starts a track.
+  - One audio focus request and listener. Auto-resume only after a transient loss that paused playing music; user pause, permanent loss, noisy audio and Close clear it.
+  - A user pause detaches the foreground notification (so it can be swiped; swipe = stop). A call pause stays in the foreground.
+  - Close, swipe and removing the app from Recents release the player, focus and notification. Back out of the player keeps playing.
+  - To test on the phone: lock screen seek and Close, call while playing and while paused, unplug headphones, swipe the paused notification, remove from Recents, tap the notification after several track changes.
+- Next step: push, fix any build errors from the Actions log, test the music list above, then PDFs: 200-page scan, large drawing, password, damaged file, open from another app.
 - Still to check from the last version: last item above the buttons (gesture and 3-button) in folders, categories, search, trash, homepage; keyboard in search; selection, trash and paste bars; icons in light and dark.
 
 ## Changelog
@@ -269,3 +275,10 @@ time (copy, cut, remove, rename). Do not add features he did not ask for.
   مشکل ورق زدن افقی تصاویر برطرف شد، مرور و استخراج فایل‌های آرشیو TAR/TAR.GZ/TAR.XZ در کنار ZIP اضافه شد، جستجوی فارسی در فایل‌های PDF با متن معکوس (مثل واحد / دحاو) اصلاح گردید و نام فایل انتشار به Files.apk تغییر یافت.
 - 2026-12-26: Added List/Grid view toggle across folders, categories, Recent, search, trash, and archive browsing; added a first-run permission welcome screen with limited mode; added removable SD card / USB OTG detection and homepage cards; highlighted Delete and destructive confirmations in red; and updated Persian PDF search to prefer logical order and fall back to reversed text only when no logical match is found.
   نمایش شبکه‌ای/فهرستی در همه بخش‌ها، صفحه خوش‌آمدگویی و مجوز دسترسی در اجرای اول، شناسایی کارت حافظه و USB OTG روی صفحه اصلی، رنگ قرمز برای دکمه‌ها و هشدارهای حذف و اولویت جستجوی منطقی فارسی در PDF اضافه شد.
+- 2026-12-28: Fixed the music player. Notification and lock-screen controls
+  (play/pause, next, previous, seek, Close) work and show the right title,
+  artist, cover and length. Tapping the notification opens the player without
+  restarting the song. Music resumes after a phone call only if it was playing,
+  and stays paused when headphones are unplugged. Swiping the notification away
+  or removing the app from Recents stops playback.
+  مشکلات پخش‌کننده موسیقی برطرف شد. کنترل‌های اعلان و صفحه قفل (پخش/توقف، بعدی، قبلی، جابه‌جایی در آهنگ و بستن) کار می‌کنند و عنوان، هنرمند، تصویر و مدت درست را نشان می‌دهند. لمس اعلان، پخش‌کننده را بدون شروع دوباره آهنگ باز می‌کند. پخش پس از تماس تلفنی فقط اگر قبلاً در حال پخش بوده ادامه می‌یابد و با جدا شدن هدفون متوقف می‌ماند. کنار زدن اعلان یا حذف برنامه از برنامه‌های اخیر، پخش را قطع می‌کند.
