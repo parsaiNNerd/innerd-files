@@ -1,5 +1,7 @@
 package io.github.parsainnerd.filemanager
 
+import android.content.Intent
+
 import android.app.WallpaperManager
 import android.content.Context
 import android.content.pm.ActivityInfo
